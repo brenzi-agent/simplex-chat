@@ -55,7 +55,7 @@ allPresetServers = enabledSimplexChatSMPServers <> releaseSimplexChatSMPServers 
 
 simplexChatSMPServers :: [NewUserServer 'PSMP]
 simplexChatSMPServers =
-  map (presetServer' True) (L.toList enabledSimplexChatSMPServers)
+  map ((\s -> s {roles = ServerRolesOverride Nothing Nothing (Just True)}) . presetServer' True) (L.toList enabledSimplexChatSMPServers)
     <> map (presetServer' False) (L.toList disabledSimplexChatSMPServers)
 
 -- Please note: if any servers are removed from this list, they MUST be added to allPresetServers.
