@@ -72,7 +72,7 @@ defaultChatConfig =
       chatVRange = supportedChatVRange,
       callVRange = supportedCallVRange,
       badgePublicKeys = M.mapKeys fromIntegral entitlementIssuerKeys,
-      storeServiceAddress = Just $ either error id $ strDecode "https://smp5.simplex.im/a#ooSNWlEZTO2RPE0Ff5ZoybAs5zEhWLMlQrXesnhaZHM",
+      storeServiceAddress = Just $ either error id $ strDecode "https://127.0.0.1/a#E-OS5mv4p4tCHeZzOgSjLaaQYS2LffCy5L2sQdIgBNE?p=5224&c=NVIafWWAS8uyAnfmR8GDWGFTpJLwfMdROKeOC1dw4MU",
       badgeCurrentTime = getCurrentTime,
       badgeRetryInterval = RetryInterval {initialInterval = 30_000000, increaseAfter = 0, maxInterval = 3600_000000},
       badgeConsecutiveRetries = 3,
@@ -85,6 +85,13 @@ defaultChatConfig =
               sponsor = either error id $ strDecode "0xeC9a522C756e46FB3E44d3405FFDd9368501Eb78",
               resolver = either error id $ strDecode "0x9BDa37F19b59Cbc58BA75932B3c598947fD88B0A",
               namePolicy = either error id $ strDecode "0x5147b65F547b766DBaf520127e8f59834475021E"
+            },
+          NamesDeployment
+            { chainId = 31337,
+              tld = TLDSimplex,
+              sponsor = either error id $ strDecode "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+              resolver = either error id $ strDecode "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318",
+              namePolicy = either error id $ strDecode "0x68B1D87F95878fE05B998F19b66F4baba5De1aed"
             }
         ],
       nameOrderReadInterval = 10,
@@ -103,15 +110,6 @@ defaultChatConfig =
                     useXFTP = 3,
                     chatRelays = simplexChatRelays,
                     useChatRelays = 2
-                  },
-                PresetOperator
-                  { operator = Just operatorFlux,
-                    smp = fluxSMPServers,
-                    useSMP = 3,
-                    xftp = fluxXFTPServers,
-                    useXFTP = 3,
-                    chatRelays = [],
-                    useChatRelays = 0
                   }
               ],
             ntf = _defaultNtfServers,
