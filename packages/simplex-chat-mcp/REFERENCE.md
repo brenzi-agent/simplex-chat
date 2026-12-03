@@ -416,7 +416,7 @@ Seven tools:
 |---|---|
 | `connect` | Joins a contact, bot, business, group or channel by a link or a SimpleX name, as the agent's profile or incognito. Returns the chat, its profile, welcome message, the commands a bot advertises, and the messages so far. |
 | `send` | Sends a message, with a file of this computer when asked, or with `--audio` a voice message, and returns every message received in that chat after it, until none arrives for `idle` seconds (30 by default). A directory bot's search results arrive this way. With `live: true`, it shows a note in the chat's status message at once, without an action. |
-| `receive` | Returns the chat's unread messages and those that arrive while it waits, waiting for one when asked, and the chat's due scheduled prompts. With `history`, it also returns up to 50 messages before the new ones, the agent's own included. When it returns messages, it starts the chat's status message. |
+| `receive` | Returns the chat's unread messages and those that arrive while it waits, waiting for one when asked, and the chat's due scheduled prompts. With `history`, it also returns up to 50 messages before the new ones, the agent's own included. When it returns messages or due scheduled prompts, it starts the chat's status message. |
 | `search` | Returns the newest messages of a chat whose text contains a given text, with their item IDs, senders, times and first lines; `reply_to` of `send` takes an item, and `before` continues with older messages. It needs no approval and marks nothing read. |
 | `download` | Downloads the file of a received message to the data folder and returns its full path, and with `--audio` the transcript of a voice message. |
 | `list` | Lists the agent's chats with unread counts and `approved: true` for chats approved for all messages, and its actions without a result; with `--secrets-folder`, also the folder and the names of the secrets. |
@@ -468,7 +468,7 @@ The apps show it under the header `LIVE`. The first line is the status line: a f
 | `generating with MODEL, N tokens/s` | `--inference`: a model generates |
 | `waiting for approval` | the agent waits in a call for your decision on a card |
 | `waiting for permission in Claude Code` | from Claude Code's permission prompt to the end of a tool call, a batch or the turn of its session ([Status hooks](#status-hooks)), so also during the allowed call; after a refusal in the prompt, to Claude Code's idle notification |
-| `using TOOL` | the agent runs `connect`, `send`, `download`, `list` or `leave`; TOOL is the latest of them |
+| `using TOOL` | the agent runs a tool of this server other than `receive`, such as `send` or `search`; TOOL is the latest of them |
 | `compacting the conversation` | Claude Code compacts the conversation |
 | `running a command`, `reading FILE`, `editing FILE`, `searching files`, `searching the web` or `using NAME` | Claude Code runs a tool; the latest running tool is named, as the next table shows |
 | `running subagent TYPE` | a subagent of Claude Code runs; TYPE is the latest one's type |

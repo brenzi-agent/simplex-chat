@@ -839,6 +839,47 @@ describe("scheduled prompts in receive", () => {
     schedules.stop()
   })
 
+  it("starts the status message of an approved chat for its due prompts, so that the first /abort during their work counts", async () => {
+    jest.useFakeTimers({now: clockStart})
+    const chat = new FakeChat()
+    chat.chats.set("@4", {chatInfo: direct(contact(4, "Alice")), items: []})
+    const schedules = new Schedules(() => true)
+    schedules.set("@4", [scheduleEntry("0 7 * * *", "Check the trail report.")])
+    const abort = jest.fn()
+    const {tools} = agentTools(chat, actionsWith("requests", fakeHooks()), (chatInfo, standing) => (standing === "messages" && chatRef(chatInfo) === "@4" ? "Alice" : undefined), undefined, abort, schedules)
+    schedules.start()
+    jest.advanceTimersByTime(30_000)
+    expect((await tools.call("receive", {chat: "@4", wait: 3600}, signal().call))!.structuredContent).toEqual({chat: "@4", messages: [], more: 0, scheduled: [{prompt: "Check the trail report.", at: dueAt(7, 0)}]})
+    await jest.advanceTimersByTimeAsync(0)
+    expect(chat.sent).toEqual([livePost(T.ChatType.Direct, 4, "◐ thinking · 0:00 · /abort")])
+    expect(tools.onNewItems([chat.addItem("@4", item(21, "/abort"))])).toEqual([])
+    expect(abort).toHaveBeenCalledTimes(1)
+    schedules.stop()
+  })
+
+  it("starts no status message when the call that takes the due prompts is aborted", async () => {
+    jest.useFakeTimers({now: clockStart})
+    const chat = new FakeChat()
+    const incognito = {...contact(4, "Alice"), activeConn: {connId: 204, connStatus: {type: "ready"}, customUserProfileId: 77}} as unknown as T.Contact
+    chat.chats.set("@4", {chatInfo: direct(incognito), items: [item(21, "Trail closed at the pass.", {type: "directRcv"})]})
+    chat.responses.set("/_info @4", {type: "contactInfo", user, contact: incognito, customUserProfile: {displayName: "Quiet Fox"}})
+    const schedules = new Schedules(() => true)
+    schedules.set("@4", [scheduleEntry("0 7 * * *", "Check the trail report.")])
+    const {tools} = agentTools(chat, actionsWith("requests", fakeHooks()), (chatInfo, standing) => (standing === "messages" && chatRef(chatInfo) === "@4" ? "Alice" : undefined), undefined, undefined, schedules)
+    schedules.start()
+    jest.advanceTimersByTime(30_000)
+    const {controller, call} = signal()
+    const read = chat.sendChatCmd.bind(chat)
+    chat.sendChatCmd = async cmd => {
+      if (cmd === "/_info @4") controller.abort()
+      return read(cmd)
+    }
+    expect(await tools.call("receive", {chat: "@4"}, call)).toBeUndefined()
+    await jest.advanceTimersByTimeAsync(0)
+    expect([chat.sent, schedules.pending("@4")]).toEqual([[], 1])
+    schedules.stop()
+  })
+
   it("leaves the due prompts due when the call is aborted while it reads the agent's incognito name", async () => {
     jest.useFakeTimers({now: clockStart})
     const chat = new FakeChat()

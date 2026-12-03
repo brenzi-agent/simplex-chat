@@ -1795,10 +1795,10 @@ export class AgentTools {
       if (call.signal.aborted) return undefined
       await markRead(this.agent.chat, chat, [...returned.map(({chatItem}) => chatItem.meta.itemId), ...skipped])
       if (call.signal.aborted) return undefined
-      if (returned.length > 0 && this.showsStatus(chat, chatInfo)) this.statuses.start(chat)
       const messages = await this.toMessages(returned)
       if (call.signal.aborted) return undefined
       const scheduled = this.agent.schedules?.take(chat) ?? []
+      if ((returned.length > 0 || scheduled.length > 0) && this.showsStatus(chat, chatInfo)) this.statuses.start(chat)
       return {chat, messages, more: arrived.items.length - returned.length + arrived.overflow.size + unreadRest, ...defined({history: recalled}), ...(scheduled.length === 0 ? {} : {scheduled})}
     } finally {
       stop()

@@ -6,7 +6,7 @@ import {AudioOptions} from "../../src/audio"
 import {startHttp, stopHttp} from "../../src/http"
 import {ChatItemsWatch, utcMinutes} from "../../src/messages"
 import {Schedules} from "../../src/schedule"
-import {AgentTools} from "../../src/tools"
+import {AgentTools, instructions} from "../../src/tools"
 import {FakeChat, actionsWith, contact, data, direct, fakeHooks, scheduleEntry, until, user} from "./fixtures"
 
 const token = "secret-token"
@@ -193,10 +193,11 @@ describe("MCP", () => {
     )
   })
 
-  it("keeps each tool description within Claude Code's 2048 characters", async () => {
+  it("keeps each tool description, and the instructions for a 15-character name, within the 4096 characters of Claude Code 2.1.325", async () => {
     await start()
     const {result} = await body(await post(modern("tools/list"), modernHeaders("tools/list")))
-    for (const {description} of result.tools) expect(description.length).toBeLessThanOrEqual(2048)
+    for (const {description} of result.tools) expect(description.length).toBeLessThanOrEqual(4096)
+    expect(instructions("Ridgeline Scout").length).toBeLessThanOrEqual(4096)
   })
 
   it("describes the scheduled prompts of receive, and returns them as its output schema states", async () => {
