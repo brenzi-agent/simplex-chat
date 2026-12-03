@@ -27,7 +27,19 @@ Until the package is published, the printed hint `npx -y @simplex-chat/mcp regis
 
 ### The tests of 0.2
 
-`serve` keeps the behaviour of 0.2, except the `reply_to` of a message, the cards of sends under the approval of all messages to their chat, and the commands and the profile of its agent control chat. The `reply_to` of a message has the quoted message's sender, type and text, and is present also without an ID. The card of a send under the approval of all messages to its chat ends with `or /'copies CHAT off'`. The list of commands has `/copies`, `/model`, `/secret`, `/unsecret` and `/secrets` and is posted without a quote, the command menu has `/secrets`, and the agent control chat has full deletion on, turned on again when an owner turns it off, and is updated from its profile in the chat database. The 274 unit tests of 0.2 and its 13 end-to-end tests in `scenarios` and `mcp`, from commit be668564d, are expected to pass on this source, except `reply_to` in the unit test "describes a group message", now `{chat: "#15", item: 30, text: ""}`, and the tests of `commands.test.ts` and `cards.test.ts` that compare these commands, this profile and these cards, such as "answers other commands with the list", "is updated at load when it differs" and "shows a send under the standing approval of its chat". They run in a copy of the package with the `test` folder of 0.2. Run these commands from the repository's root, with `SMP_SERVER` and `XFTP_SERVER` set as above:
+The tests of 0.2, from commit be668564d, no longer pass unchanged on this source. On commit a5c0c20bf, 217 of them ran, of which 7 failed, and two files did not compile:
+
+| Tests | Cause |
+|---|---|
+| `commands.test.ts` and `http.test.ts`, not compiled | `Control` takes `Schedules` (`/schedule`), `startHttp` takes the receiver of `/hook` (status hooks), and `waitForCancelledCards` is `waitForStopMessages` (status messages) |
+| "describes a group message" | `reply_to` has the quoted message's sender, type and text, and is present also without an ID |
+| "keeps the download running when a check can't read its message" | the check reads the chat with `sendChatCmd` since `search`, so the test's failing `apiGetChat` leaves it unaffected |
+| "matches the manual" | the line of `--stop-wait` in `--help` also names the status deletions |
+| "removes the entry before adding it, with no token in the command", "runs it through cmd.exe on Windows, with the arguments quoted for cmd.exe" | `register` also writes the status hooks, and its line names their settings file |
+| "shows a send under the standing approval of its chat" | the card ends with `or /'copies CHAT off'` |
+| "agent with an owner, a bot and the tools" | the tools include `search` |
+
+The register tests of 0.2 call `register`, which writes status hooks into the settings file of `CLAUDE_CONFIG_DIR`, `~/.claude` when it is unset; so the commands set it to an empty temporary folder. They run in a copy of the package with the `test` folder of 0.2. Run these commands from the repository's root, with `SMP_SERVER` and `XFTP_SERVER` set as above:
 
 ```
 mkdir -p /tmp/v02
@@ -36,7 +48,8 @@ rm -rf /tmp/v02/packages/simplex-chat-mcp/test
 git archive be668564d packages/simplex-chat-mcp/test | tar -x -C /tmp/v02
 ln -s "$PWD/packages/simplex-chat-mcp/node_modules" /tmp/v02/packages/simplex-chat-mcp/node_modules
 cd /tmp/v02/packages/simplex-chat-mcp
-node node_modules/jest/bin/jest.js test/unit test/e2e/scenarios.test.ts test/e2e/mcp.test.ts
+node node_modules/typescript/bin/tsc
+CLAUDE_CONFIG_DIR=$(mktemp -d) node node_modules/jest/bin/jest.js test/unit test/e2e/scenarios.test.ts test/e2e/mcp.test.ts
 ```
 
 ## Start, join, register
