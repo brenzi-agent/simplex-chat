@@ -77,6 +77,7 @@ Claude Code plugin ([participants](#claude-code-plugin-flows)):
 44. [Scheduled prompts](#44-scheduled-prompts)
 45. [A voice message at arrival](#45-a-voice-message-at-arrival)
 46. [`/secret` and its use](#46-secret-and-its-use)
+47. [`/model`](#47-model)
 
 ---
 
@@ -91,8 +92,9 @@ sequenceDiagram
   participant O as Owner
   P->>S: simplex-mcp serve my-agent --display-name "My Agent"
   S->>S: DATA mode 0700, lock, token, headers.json
+  S->>S: with --models: FILE read, or the first model written to it
   S->>C: ChatApi.init DATA/simplex
-  S->>P: version line, data folder, approval mode
+  S->>P: version line, data folder, approval mode, with --models the model line
   S->>C: apiGetActiveUser (none)
   S->>C: apiCreateActiveUser {displayName: "My Agent", fullName: "", peerType: agent}
   S->>C: apiSetNetworkConfig smpProxyMode always, smpProxyFallback allowProtected
@@ -133,8 +135,9 @@ Notes:
 - Events that arrive before the HTTP listener starts are buffered and handled in order ([`bufferEvents`](../src/core.ts)).
 - The server runs `ownerJoined` for every `joinedGroupMember` event of a human without `--owners`, and the link is deleted in that handler ([`Control.onEvent`, `ownerJoined`](../src/control.ts)).
 - With `--secrets-folder`, the folder is created before the user is read, when missing ([`startAgent`](../src/serve.ts)).
+- With `--models`, the model line is `Model: NAME (PROVIDER/MODEL), in FILE`, and `load` sets the menu with `/model` by one `apiUpdateGroupProfile`, as the new group has the menu without it ([`startServer`](../src/serve.ts), [`Control.load`, `createControlChat`](../src/control.ts)).
 
-Source: [`main`, `readStdin`](../src/cli.ts), [`startServer`, `startAgent`](../src/serve.ts), [`prepareCore`, `deletePresetContacts`, `updatedUser`, `bufferEvents`, `setTempFolder`](../src/core.ts), [`createDataFolder`, `acquireLock`, `releaseLock`, `serverToken`, `headersFile`, `writeHeadersFile`, `writeServerFile`](../src/files.ts), [`startHttp`](../src/http.ts), [`Control.load`, `rename`, `describe`, `updateProfile`, `start`, `startOwners`, `openLink`, `deleteLink`, `findControlGroup`, `controlDataOf`, `createControlChat`, `createGroup`](../src/control.ts).
+Source: [`main`, `readStdin`](../src/cli.ts), [`startServer`, `startAgent`](../src/serve.ts), [`prepareCore`, `deletePresetContacts`, `updatedUser`, `bufferEvents`, `setTempFolder`](../src/core.ts), [`createDataFolder`, `acquireLock`, `releaseLock`, `serverToken`, `headersFile`, `writeHeadersFile`, `writeServerFile`, `modelAtStart`, `writeModelFile`](../src/files.ts), [`startHttp`](../src/http.ts), [`Control.load`, `rename`, `describe`, `updateProfile`, `start`, `startOwners`, `openLink`, `deleteLink`, `findControlGroup`, `controlDataOf`, `createControlChat`, `createGroup`](../src/control.ts).
 
 ---
 
@@ -2226,3 +2229,37 @@ Notes:
 - The value is absent from the log line, the reply and the `list` result ([`setSecret`](../src/control.ts), [`AgentTools.listChats`](../src/tools.ts)).
 
 Source: [`Control.onMessage`, `onGroupUpdated`, `ownerCommand`, `setSecret`, `removeSecret`, `secretsText`](../src/control.ts), [`Secrets`](../src/files.ts), [`AgentTools.listChats`](../src/tools.ts).
+
+---
+
+## 47. `/model`
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant K as Control
+  participant C as Core
+  participant O as Owner
+  participant F as FILE
+  Note over P,F: the person started serve with --models gemma=llama-swap/gemma-4-26b,coder=llama-swap/qwen3-coder-next,large=hosted/large-latest --model-file FILE
+  O->>C: /model
+  C->>K: newChatItems
+  K->>O: The agent's model is `gemma`: `llama-swap/gemma-4-26b`. /'model coder' /'model large'
+  O->>C: /model coder
+  C->>K: newChatItems
+  K->>F: FILE.part: llama-swap/qwen3-coder-next, mode 0644, renamed to FILE
+  K->>P: Model set to coder (llama-swap/qwen3-coder-next) by Alice.
+  K->>O: The agent's model is `coder`: `llama-swap/qwen3-coder-next`. The agent restarts with it. /'model gemma'
+  Note over F: the script that runs opencode reads FILE
+```
+
+Notes:
+
+- `/model` and `/model NAME` are accepted from approvers, in both modes; each reply quotes the command ([`Control.onMessage`, `ownerCommand`](../src/control.ts)).
+- `/model` with two or more words gets the commands reply ([`Control.ownerCommand`, `ownerRequest`](../src/control.ts)).
+- A NAME outside `--models`, also a PROVIDER/MODEL value, gets `No such model. /model shows the models.`, and the selected NAME gets ``The agent's model is already `NAME`.``; FILE is not written ([`Control.switchModel`](../src/control.ts)).
+- After a failed write of FILE, the selection is unchanged, no reply is sent, and the error is logged as `control chat command: ERROR` ([`Control.onMessage`, `switchModel`](../src/control.ts)).
+- At the next start, the model in the first line of FILE is selected again when it is a PROVIDER/MODEL of `--models` ([`modelAtStart`](../src/files.ts)).
+- The script that runs opencode is outside the server; its contract is in [Reference](../REFERENCE.md#the-agents-model).
+
+Source: [`Control.onMessage`, `switchModel`, `ownerRequest`](../src/control.ts), [`writeModelFile`](../src/files.ts).

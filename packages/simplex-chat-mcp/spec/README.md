@@ -20,13 +20,13 @@
 
 The SimpleX core (libsimplex, release `core-7.1.3.0`) runs inside the same Node.js process, loaded by the `simplex-chat` library 7.1.3. The core keeps the profile, chats and connections in two SQLite databases of the data folder, and sends and receives files through XFTP servers. The MCP protocol is served by the MCP TypeScript SDK (`@modelcontextprotocol/server` 2.3.1 and `@modelcontextprotocol/node` 2.1.1).
 
-`connect`, `send`, `download` and `leave` are actions. In mode `requests` the server posts each action as a card in the agent control chat, a SimpleX group created and owned by the agent's profile. An owner approves or rejects the card with a command in that chat, and the server performs the action after the approval. An owner can also approve all messages to one chat, or all downloads of files on known servers from one chat, in advance. On a download card, the owner lets the agent receive the file, or has it forwarded only to the owner. In mode `host` the server performs actions at once and marks the four tools for the host's own confirmation. With `--audio`, voice messages are transcribed and the voice replies of `send` spoken by an OpenAI-compatible audio API; in a chat with a files approval, the server downloads and transcribes a voice message at its arrival.
+`connect`, `send`, `download` and `leave` are actions. In mode `requests` the server posts each action as a card in the agent control chat, a SimpleX group created and owned by the agent's profile. An owner approves or rejects the card with a command in that chat, and the server performs the action after the approval. An owner can also approve all messages to one chat, or all downloads of files on known servers from one chat, in advance. On a download card, the owner lets the agent receive the file, or has it forwarded only to the owner. In mode `host` the server performs actions at once and marks the four tools for the host's own confirmation. With `--audio`, voice messages are transcribed and the voice replies of `send` spoken by an OpenAI-compatible audio API; in a chat with a files approval, the server downloads and transcribes a voice message at its arrival. With `--models`, an owner selects the agent's model with `/model`, and the server writes it to a file for the script that runs the agent in opencode.
 
 A tool call is held open by the server until the owner decides and, for `connect` and `send`, until the replies arrive, and for `download`, until the file is received or `wait` passes. A repeated call with the same arguments is attached to the same action, so a call that the host ends early is resumed.
 
 An owner can also schedule prompts for a chat with `/schedule CHAT CRON PROMPT` in the agent control chat. At each minute that the cron expression matches in the server's local time, the prompt becomes due; it is returned by the next `receive` of that chat in the field `scheduled`, and a waiting `receive` of that chat ends at once. A schedule applies only while its author is an approver.
 
-The server keeps actions, downloads and due scheduled prompts in memory, and they are lost when the process exits. The action counter, the standing approvals and the schedules are stored as custom data in the chat database. The token, the headers file for the host, the server record and the lock are files in the data folder; downloaded files are in its `files` folder, one folder per chat, with the transcripts of voice files beside them.
+The server keeps actions, downloads and due scheduled prompts in memory, and they are lost when the process exits. The action counter, the standing approvals and the schedules are stored as custom data in the chat database. The token, the headers file for the host, the server record and the lock are files in the data folder; downloaded files are in its `files` folder, one folder per chat, with the transcripts of voice files beside them. The selected model is stored only in the file of `--model-file`, outside the data folder.
 
 With `--secrets-folder`, an approver sets a secret with `/secret NAME VALUE` in the control chat: the server deletes the message for all members and writes the value to a file of the secrets folder. `list` returns the folder and the names, and the agent uses a value in shell commands by its path. With the package's opencode plugin, the values are replaced in the requests that opencode sends to the model.
 
@@ -65,6 +65,7 @@ graph TD
   cli --> log["log.ts"]
   cli -.-> actions["actions.ts"]
   cli -.-> audio["audio.ts"]
+  cli -.-> files["files.ts"]
   serve --> control["control.ts"]
   serve --> tools["tools.ts"]
   serve --> actions
@@ -205,7 +206,7 @@ graph TD
 | [`messages.ts`](../src/messages.ts) | message items and their files, item watch, waits, unread and history paging, display names, durations |
 | [`audio.ts`](../src/audio.ts) | speech-to-text and text-to-speech requests, the queue of transcriptions, transcript files |
 | [`core.ts`](../src/core.ts) | one SimpleX core: init, user, network config, temp folder, event buffer, profile update |
-| [`files.ts`](../src/files.ts) | data folders, lock, token, `headers.json`, `server.json`, session folders, socket path, service log, the secrets folder and `secrets.json` |
+| [`files.ts`](../src/files.ts) | data folders, lock, token, `headers.json`, `server.json`, session folders, socket path, service log, the secrets folder and `secrets.json`, the model file |
 | [`log.ts`](../src/log.ts) | log lines, error texts, shell quoting |
 | [`qr.ts`](../src/qr.ts) | QR code text: `small` and `large` for terminals, `plain` for the hook message |
 | [`version.ts`](../src/version.ts) | package version from `package.json` |
@@ -268,6 +269,7 @@ Claude Code uses these files of the plugin, described in [API 4.8](api.md#48-plu
 | Data folder files | [`src/files.ts`](../src/files.ts) | `createDataFolder`, `acquireLock` |
 | Secrets folder | [`src/files.ts`](../src/files.ts) | `Secrets` |
 | opencode plugin | [`opencode/simplex-secrets.ts`](../opencode/simplex-secrets.ts) | default export |
+| Model file | [`src/files.ts`](../src/files.ts) | `modelAtStart`, `writeModelFile` |
 | Session server | [`src/session.ts`](../src/session.ts) | `startSession` |
 | Session to service link | [`src/session.ts`](../src/session.ts) | `ServiceLink` |
 | Service start by a client | [`src/client.ts`](../src/client.ts) | `ServiceClient.ensureService` |
