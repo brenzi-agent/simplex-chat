@@ -102,7 +102,7 @@ const sessionCommandsHelp = `/'approve N all' allows pending tool use N and appr
 const helpLine = "/'help COMMAND' shows how to use COMMAND, such as /'help schedule'."
 const approveHelp = `/'approve N' performs pending action N: a connect, send or leave. /'reject N' rejects pending action N, a download too. Its card then shows the outcome.
 /'approve CHAT N' and /'reject CHAT N' do the same for an action of CHAT, as its card shows.
-/'approve CHAT all' performs the pending sends to CHAT; later ones are performed at once and posted here, while you approve actions, until /'revoke CHAT'. It applies in mode requests only.
+/'approve CHAT all' performs the pending sends to CHAT; later ones are performed at once and posted here, while you approve actions, until /'revoke CHAT'. It applies in mode requests only. After /'copies CHAT off', only the sends that fail are posted.
 N: the number on the card and in /pending. CHAT: a chat ID from /list, such as \`#3\`.
 Example: \`/approve #3 12\`. Related: /'help receive', /'help revoke'.`
 const receiveHelp = `/'receive CHAT N' downloads the file of pending download N for the agent.
@@ -443,7 +443,7 @@ export class Control implements Pick<ActionHooks, "refusal" | "saveCounter" | "p
     this.ownerCommands = this.ownerCommands
       .then(() => (secret ? this.chat.apiDeleteMemberChatItem(this.groupId, [chatItem.meta.itemId]) : undefined))
       .then(() => (command === undefined ? secretUsage : this.ownerCommand(sender, command)))
-      .then((reply): Promise<unknown> | undefined => (reply === undefined ? undefined : secret || reply === commandsReply || reply === unknownCommand ? this.post(reply) : this.chat.apiSendTextReply(ci, reply)))
+      .then((reply): Promise<unknown> | undefined => (reply === undefined ? undefined : secret || reply === commandsReply || reply === unknownCommand || reply === noHelp ? this.post(reply) : this.chat.apiSendTextReply(ci, reply)))
       .catch(error => logError("control chat command", error))
   }
 

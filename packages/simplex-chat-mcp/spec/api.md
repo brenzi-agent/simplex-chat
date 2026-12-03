@@ -198,7 +198,7 @@ Tool errors, in the order of the checks:
 | `text: required without file.`, with `--audio` `text: required without file or voice.` | none of `text`, `file` and `voice` | [`AgentTools.send`](../src/tools.ts) |
 | `voice: not with file.` | `voice` with `file` | [`AgentTools.send`](../src/tools.ts) |
 | `as: applies only with file.` | `as` without `file` | [`AgentTools.send`](../src/tools.ts) |
-| `live: applies to text only; send file, reply_to and mention without live.` | `live` with `file`, `reply_to` or `mention` | [`AgentTools.send`](../src/tools.ts) |
+| `live: applies to text only; send file, voice, reply_to and mention without live.` | `live` with `file`, `voice`, `reply_to` or `mention` | [`AgentTools.send`](../src/tools.ts) |
 | `text: at most 2000 characters with live.` | `live` with `text` over 2000 code points | [`AgentTools.send`, `liveTextLength`](../src/tools.ts) |
 | `No chat CHAT. list shows the agent's chats.` | invalid reference, the control chat, or a store error when the chat is read | [`AgentTools.knownChat`, `unknownChat`](../src/tools.ts) |
 | `The agent is not connected to CHAT and can't post; list shows connected: false.` | the chat is not connected | [`AgentTools.send`, `postingRefusal`](../src/tools.ts) |
@@ -709,7 +709,7 @@ The server reads commands from members' messages in the main conversation of the
 | one-line `/` text outside the requests | any sender | `Commands: /approve, /reject, /receive, /forward, /revoke, /copies, /leave, /delete, /pending, /list, /model, /schedule, /unschedule, /schedules, /secret, /unsecret, /secrets, /help. Each card shows its commands.`, as a new message, without a quote, so a mistyped `/secret`, such as `/secrt NAME VALUE`, which is not deleted, leaves no copy of its value in the reply. The reply in a plugin session group is in [4.3](#43-session-groups) | [`commandsReply`, `unknownCommand`, `Control.onMessage`, `ownerCommand`](../src/control.ts) |
 | `help TOPIC`, TOPIC empty | any sender | one line per command of the commands reply, in its order: its forms and its effect; the line of `/help` is `/'help COMMAND' shows how to use COMMAND, such as /'help schedule'.` | [`commandsHelp`, `helpLine`, `helpTexts`, `Control.ownerCommand`](../src/control.ts) |
 | `help TOPIC`, TOPIC a keyword of the commands reply | any sender | how to use that command: its forms and, where they apply, its parameters, rules, limits, an example and related commands; one text for related commands: `approve` and `reject`; `receive` and `forward`; `schedule`, `unschedule` and `schedules`; `secret`, `unsecret` and `secrets` | [`helpTexts`, `Control.ownerCommand`](../src/control.ts) |
-| `help TOPIC`, another TOPIC | any sender | `No help for that. /help lists the commands.` | [`noHelp`, `Control.ownerCommand`](../src/control.ts) |
+| `help TOPIC`, another TOPIC | any sender | `No help for that. /help lists the commands.`, as a new message, without a quote, so the reply keeps no copy of a value typed after `/help` | [`noHelp`, `Control.ownerCommand`, `onMessage`](../src/control.ts) |
 | any other request | sender not an approver, `--owners` absent | `Only owners approve actions.` | [`Control.ownerCommand`](../src/control.ts) |
 | any other request | sender not an approver, `--owners` given | `Only the owners listed in --owners approve actions.` | [`Control.ownerCommand`](../src/control.ts) |
 | `approve`, `reject`, `receive`, `forward` with N | action N absent, not `pending`, or without a card | `Action N is not pending.` | [`Control.ownerCommand`](../src/control.ts) |

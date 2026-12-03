@@ -450,7 +450,7 @@ In mode `requests`, the server shows what the agent does in a live message, the 
 
 - The server posts the status message when messages are returned by a `receive`, unless the chat has one.
 - The server also posts the status message at once when it receives a message in that chat, unless the chat has one, with the label `received, waiting for the agent`: the owner sees at once that the server runs, also while the agent is not in a `receive` of that chat. A live message is received when its sender completes it; an edit of a message posts no status message. When messages of that chat are returned by a `receive` or by a `send`, the label is changed to `thinking` at once.
-- With `live: true`, the text of a `send`, a note, is shown under the status line at once, and a status message is posted when the chat has none. Such a call is not an action: `status: live` is returned at once. A note with `file`, `reply_to` or `mention`, a note above 2000 characters, and a note to another chat are refused. In the description of `receive`, the agent is asked to call `send` with `live: true` and a short note in the same response as the tool call of a step that takes minutes.
+- With `live: true`, the text of a `send`, a note, is shown under the status line at once, and a status message is posted when the chat has none. Such a call is not an action: `status: live` is returned at once. A note with `file`, `voice`, `reply_to` or `mention`, a note above 2000 characters, and a note to another chat are refused. In the description of `receive`, the agent is asked to call `send` with `live: true` and a short note in the same response as the tool call of a step that takes minutes.
 - The agent's next message to that chat without `live` is sent as a new message, and the status message is then deleted for everyone.
 
 ```
@@ -815,7 +815,7 @@ The server deletes every message whose first word is `/secret`, in any letter ca
 - The owners' apps show the message until the deletion reaches them.
 - While the server is stopped, the message stays until the next start.
 - Only the first text of a message is checked: an edit, and the later text of a live message, are neither deleted nor run. Send `/secret` as a new message, not a live one.
-- A mistyped command, such as `/secrt NAME VALUE` or `/secrets NAME VALUE`, is not deleted. It gets the list of commands as a new message, without a quote, so the reply keeps no copy of the value: delete your message for everyone in the app.
+- A mistyped command, such as `/secrt NAME VALUE` or `/secrets NAME VALUE`, is not deleted. It gets the list of commands as a new message, without a quote, so the reply keeps no copy of the value: delete your message for everyone in the app. A value typed after `/help`, as in `/help secret NAME VALUE`, is kept out of the reply the same way.
 - After the agent lost its control chat, `/secret` messages are neither deleted nor run.
 
 ### Use by the agent
@@ -1045,7 +1045,7 @@ One server runs per data folder: a second one exits, because two processes on on
 - Only approvers schedule prompts, and a schedule's prompts become due only while the owner who added it is an approver. `receive` returns them in `scheduled`, apart from the chat's messages.
 - The server refuses to send private keys, its own files, the secrets and the files under `~/.simplex-mcp`, where agents keep their data, except the files under `files/` of its own data folder; other files the agent can read are sent after approval.
 - With secrets, values are protected from accidental exposure to the model provider: the server deletes `/secret` messages for all members, and the agent gets the names, not the values. A prompt injection can make the agent send a value away by reference, for example in a command that reads the file of a secret into a request to another host; this is out of scope.
-- Every process of the server's user can read the secrets, and `send` and `connect` texts are not checked for their values: the approval cards show the texts.
+- Every process of the server's user can read the secrets, and `send` and `connect` texts are not checked for their values: the approval cards show the texts. A send to a chat approved with `/approve CHAT all` has no card, and its copy is posted in the agent control chat except after `/copies CHAT off`; a note of `send` with `live: true` gets neither.
 - The agent forwards the messages of its control chat to members as an owner: a copy of a forwarded `/secret` message can remain with its delivery job in `simplex_chat.db` of the data folder until the job is done and 7 days old.
 - After `/receive #N 7 all`, the agent's later downloads from that chat, of files on its XFTP servers, run without asking; `/receive #N off` ends it. A file on other servers is downloaded only by `/receive` or `/forward` of the card that names them; any other download of it fails, unless the IP address is protected.
 - With `--audio`, the voice files of peers and the agent's voice texts are sent to URL, also when URL is on another computer. A URL with a user name or password is refused.

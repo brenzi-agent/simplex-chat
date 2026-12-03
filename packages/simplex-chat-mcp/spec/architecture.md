@@ -1005,7 +1005,7 @@ The server writes the tappable form `/'...'` only in the card's command line ([`
 | a value is absent from the log, from the replies and from tool results: the log line and the replies name the secret, and `list` returns the names and the folder | [`setSecret`](../src/control.ts), [`AgentTools.listChats`](../src/tools.ts) |
 | a `/secret` message is deleted for all members before its command, in the main conversation and in member support chats; with full deletion, its content is replaced in the agent's database and in the members' apps | [`Control.onMessage`, `fullDelete`, `Control.load`](../src/control.ts), [`delGroupChatItems`](../../../src/Simplex/Chat/Library/Commands.hs), [`updateGroupChatItemModerated`](../../../src/Simplex/Chat/Store/Messages.hs) |
 | full deletion is turned on at every start when it is off, and at once after an owner's profile update turns it off, before a later `/secret` is deleted | [`Control.load`, `onGroupUpdated`](../src/control.ts), the event handler of [`startAgent`](../src/serve.ts), [`Hub.onEvent`](../src/hub.ts) |
-| a mistyped `/secret`, such as `/secrt NAME VALUE` or `/secrets NAME VALUE`, is not deleted; its reply, the list of commands, is a new message without a quote, so its sender's deletion for everyone leaves no copy of the value in the reply | [`Control.onMessage`, `ownerCommand`, `ownerRequest`](../src/control.ts) |
+| a mistyped `/secret`, such as `/secrt NAME VALUE` or `/secrets NAME VALUE`, is not deleted; its reply, the list of commands, is a new message without a quote, so its sender's deletion for everyone leaves no copy of the value in the reply; the reply to `/help` with an unknown topic, such as `/help secret NAME VALUE`, is sent the same way | [`Control.onMessage`, `ownerCommand`, `ownerRequest`](../src/control.ts) |
 | `send` refuses files under the secrets folder, by its real path | [`AgentTools.isRefused`](../src/tools.ts) |
 | `/unsecret` deletes only a name among `names()`, so a name with `/` or `..` deletes nothing | [`Secrets.remove`](../src/files.ts) |
 | the secrets folder is disjoint from the data folder | [`serveOptions`](../src/cli.ts) |
@@ -1019,7 +1019,7 @@ Limits:
 - The agent forwards the messages of the control chat to members as an owner; the forwarded messages are stored with their delivery job in `DATA/simplex_chat.db` until the job is done and 7 days old ([`processGroupMessage`, `isUserGrpFwdRelay`, `runDeliveryTaskWorker`](../../../src/Simplex/Chat/Library/Subscriber.hs), [`createMsgDeliveryJob`, `deleteDoneDeliveryJobs`](../../../src/Simplex/Chat/Store/Delivery.hs), [`cleanupDeliveryJobs`](../../../src/Simplex/Chat/Library/Commands.hs)).
 - Every process of the server's user can read the files; the agent's commands read them.
 - Values that commands print are sent to the model provider by the MCP host, except for the forms replaced with the opencode plugin ([REFERENCE, Redaction](../REFERENCE.md#redaction)).
-- `send` and `connect` texts are not checked for values; the approval card shows them.
+- `send` and `connect` texts are not checked for values; the approval card shows them. A send under the approval of all messages to a chat with copies off, and a note of `send` with `live: true`, have no card and no copy in the agent control chat ([`Control.outcome`, `copiesOff`](../src/control.ts), [`AgentTools.showNote`](../src/tools.ts)).
 
 ### 6.10 Model file
 

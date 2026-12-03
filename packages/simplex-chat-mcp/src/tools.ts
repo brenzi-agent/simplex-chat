@@ -1337,7 +1337,7 @@ export class AgentTools {
     if (input.text === undefined && input.file === undefined && input.voice === undefined) throw new ToolError(this.agent.audio === undefined ? "text: required without file." : "text: required without file or voice.")
     if (input.voice !== undefined && input.file !== undefined) throw new ToolError("voice: not with file.")
     if (input.as !== undefined && input.file === undefined) throw new ToolError("as: applies only with file.")
-    if (input.live === true && (input.file !== undefined || input.reply_to !== undefined || input.mention !== undefined)) throw new ToolError("live: applies to text only; send file, reply_to and mention without live.")
+    if (input.live === true && (input.file !== undefined || input.voice !== undefined || input.reply_to !== undefined || input.mention !== undefined)) throw new ToolError("live: applies to text only; send file, voice, reply_to and mention without live.")
     if (input.live === true && [...input.text!].length > liveTextLength) throw new ToolError(`text: at most ${liveTextLength} characters with live.`)
     const {chatInfo} = await this.knownChat(chat)
     const refusal = postingRefusal(chat, chatInfo)

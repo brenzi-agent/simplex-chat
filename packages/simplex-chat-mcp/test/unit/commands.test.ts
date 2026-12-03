@@ -1249,7 +1249,8 @@ describe("secrets in the agent control chat", () => {
     await send(`/secrt API_TOKEN ${value}`, alice, 1)
     await send(`/secrets API_TOKEN ${value}`, alice, 2)
     await send(`/secrt API_TOKEN ${value}`, bob, 3)
-    expect(posts()).toEqual([commandsReply, commandsReply, commandsReply])
+    await send(`/help secret API_TOKEN ${value}`, alice, 4)
+    expect(posts()).toEqual([commandsReply, commandsReply, commandsReply, "No help for that. /help lists the commands."])
     expect([chat.replies, chat.moderated]).toEqual([[], []])
   })
 

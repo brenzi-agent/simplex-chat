@@ -671,7 +671,7 @@ NAME or VALUE invalid
 commands reply                              /'revoke CHAT' ends the approval of all sends to CHAT given with /'approve CHAT all': each later send to CHAT needs approval again.
                                             /'receive CHAT off' ends the approval of all files from CHAT in the same way.
                                             Example: `/revoke #3`. Related: /list, /'help approve'.
-/help COMMAND, COMMAND not a keyword of     No help for that. /help lists the commands.
+/help COMMAND, COMMAND not a keyword of     No help for that. /help lists the commands.   (a new message, without a quote)
 the commands reply
 other one-line text starting with "/"       Commands: /approve, /reject, /receive, /forward, /revoke, /copies, /leave, /delete, /pending, /list, /model, /schedule, /unschedule, /schedules, /secret, /unsecret, /secrets, /help. Each card shows its commands.   (a new message, without a quote)
 ```
@@ -1261,7 +1261,8 @@ no text and no file, no --audio    text: required without file.
 no text, file or voice, --audio    text: required without file or voice.
 voice with file                    voice: not with file.
 as without file                    as: applies only with file.
-live with file, reply_to, mention  live: applies to text only; send file, reply_to and mention without live.
+live with file, voice, reply_to,   live: applies to text only; send file, voice, reply_to and mention without live.
+  mention
 text over 2000 with live           text: at most 2000 characters with live.
 live in a chat being left          No chat @4. list shows the agent's chats.
 live in a channel, or with a bot   live: #13 is a channel or a chat with a bot or an agent; status messages are shown in chats with people, groups and business chats.

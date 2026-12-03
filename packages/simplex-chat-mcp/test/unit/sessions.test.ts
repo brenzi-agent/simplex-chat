@@ -2442,7 +2442,7 @@ describe("session channel", () => {
       "A tool use that Claude Code approves only in its terminal is approved there, and a question is answered with /'answer N K' or a reply, see /'help answer'; /'reject N' rejects either here.",
       "/'approve N' performs pending action N: a connect, send or leave. /'reject N' rejects pending action N, a download too. Its card then shows the outcome.",
       "/'approve CHAT N' and /'reject CHAT N' do the same for an action of CHAT, as its card shows.",
-      "/'approve CHAT all' performs the pending sends to CHAT; later ones are performed at once and posted here, while you approve actions, until /'revoke CHAT'. It applies in mode requests only.",
+      "/'approve CHAT all' performs the pending sends to CHAT; later ones are performed at once and posted here, while you approve actions, until /'revoke CHAT'. It applies in mode requests only. After /'copies CHAT off', only the sends that fail are posted.",
       "N: the number on the card and in /pending. CHAT: a chat ID from /list, such as `#3`.",
       "Example: `/approve #3 12`. Related: /'help receive', /'help revoke'.",
     ])

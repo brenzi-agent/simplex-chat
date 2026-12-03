@@ -1140,8 +1140,10 @@ describe("send", () => {
     for (const ref of ["@7", "@8", "@2", "#13", "#12", "#15"]) approved.add(ref)
     const host = approvedTools(chat, "host")
     const refusal = async (target: AgentTools, args: object): Promise<string> => textOf(await target.call("send", {text: "x", live: true, ...args}, signal().call))
-    const textOnly = "live: applies to text only; send file, reply_to and mention without live."
+    const textOnly = "live: applies to text only; send file, voice, reply_to and mention without live."
     expect(await refusal(tools, {chat: "@4", file: "/home/alice/notes.txt"})).toBe(textOnly)
+    expect(await refusal(tools, {chat: "@4", voice: "The trail is open."})).toBe(textOnly)
+    expect(textOf(await tools.call("send", {chat: "@4", voice: "The trail is open.", live: true}, signal().call))).toBe(textOnly)
     expect(await refusal(tools, {chat: "@4", reply_to: 20})).toBe(textOnly)
     expect(await refusal(tools, {chat: "#15", mention: [44]})).toBe(textOnly)
     expect(await refusal(tools, {chat: "@4", text: "😀".repeat(2001)})).toBe("text: at most 2000 characters with live.")
