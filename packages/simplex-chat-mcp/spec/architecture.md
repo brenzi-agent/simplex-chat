@@ -223,7 +223,7 @@ Tool definitions, call handlers, connect plans, perform steps, files.
 | <a id="tools-agenttools-performdownload"></a>`performDownload` | the download of an approved action, then the transcription of a voice file |
 | <a id="tools-agenttools-startdownload"></a>`startDownload`, `checkDownload`, `currentFile`, `settleFile`, `settleReceived`, `moveReceived` | a download's steps |
 | <a id="tools-agenttools-deleteleftoverstatuses"></a>`deleteLeftoverStatuses` | at start, the leftover status messages of each eligible chat deleted |
-| <a id="tools-agenttools-isfinal"></a>`isFinal`, `isTranscribed` | a message that is neither live nor held for its transcription; a message held for its transcription, by its file in `transcribing` |
+| <a id="tools-agenttools-isfinal"></a>`isFinal`, `isHeldForTranscript` | a message that is neither live nor held for its transcription; a message held for its transcription, by its file in `transcribing` |
 | <a id="tools-agenttools-listchats"></a>`listChats` | the `list` result: chats, actions, and the secrets folder and names |
 | <a id="tools-agenttools-agentchats"></a>`agentChats`, `knownChat` | the agent's chats; a checked chat reference |
 | <a id="tools-agenttools-selfsender"></a>`selfSender`, `toMessages` | the agent's name and peer type in a chat, its incognito name in an incognito chat, or its profile name when the incognito name can't be read; the items of one chat as messages with that name, for the results of `connect`, `send` and `receive` |
