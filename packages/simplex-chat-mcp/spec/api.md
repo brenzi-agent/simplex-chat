@@ -594,7 +594,7 @@ Deletion, at the first of:
 | Event | Code |
 |---|---|
 | `send` without `live` in the chat, after `apiSendMessages` of its perform returns | [`AgentTools.performSend`](../src/tools.ts) |
-| `receive` of the chat, when nothing is new, no scheduled prompt of the chat is due and `wait` is above 0 | [`AgentTools.receive`](../src/tools.ts) |
+| `receive` of the chat, when nothing is new, no scheduled prompt of the chat is due, no received voice message of the chat is held for its transcription and `wait` is above 0 | [`AgentTools.receive`](../src/tools.ts) |
 | `leave` or `/leave` of the chat, before the chat is deleted | [`AgentTools.leaveChat`](../src/tools.ts) |
 | a tick: the chat is not eligible, or its read fails | [`Statuses.tick`](../src/status.ts) |
 | a tick: 23 hours after the status was created | [`Statuses.tick`](../src/status.ts) |

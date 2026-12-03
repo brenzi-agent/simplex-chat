@@ -913,7 +913,7 @@ lifetime        23 h; at a note after it, the status message is deleted and a ne
 
 The status message is deleted for everyone (`/_delete item CHAT ID broadcast`):
 - after the agent's answer, a send without `live`, is sent in its chat;
-- when a `receive` of its chat waits;
+- when a `receive` of its chat waits, unless a received voice message of the chat is held for its transcription;
 - at a tick, when the chat no longer meets a condition above, or its read fails;
 - at a tick 23 h after its start;
 - at a tick in the frozen phase, 30 min after the last start or end of a call, while every running call is a `receive`;
@@ -1119,7 +1119,7 @@ scheduled     array       a prompt of the chat is due; {prompt, at} of each due 
 - New: a received message that is unread when the call reads its page, or that arrives during the call. The returned ones are marked read; another call marking one read after this call collected it does not remove it.
 - Due prompts (section Schedules) are taken after the messages are marked read, so a call that ends without a result leaves them due; each is returned once.
 - A message whose voice file is transcribed at arrival is held until the end of its transcription (section Voice messages).
-- When a call waits, with `wait` above 0, nothing new and no due prompt, the chat's status message is deleted first. When messages are returned, the chat's status message is started (section What the owner sees: the status message).
+- When a call waits, with `wait` above 0, nothing new and no due prompt, the chat's status message is deleted first, unless a received voice message of the chat is held for its transcription. When messages or due prompts are returned, the chat's status message is started (section What the owner sees: the status message).
 - In an eligible chat without a status message, a waiting status is started at each received message (section Status message).
 - In the description, the agent is asked to call `send` with `live: true` and a short note in the same response as the tool call of a step that takes minutes.
 
@@ -2544,4 +2544,4 @@ C6      Claude Code closes the request stream when a call times out or its task 
 ## Decisions of 2026-12-03
 
 - A `receive` that returns due scheduled prompts in an eligible chat starts the chat's status message, as for messages, so the work on a scheduled prompt shows a status message and the first `/abort` during it counts; the owner: "Status for scheduled work".
-- A `receive` that starts to wait while a received voice message of its chat is held for its transcription keeps the chat's status message, or queues a waiting one in an eligible chat, so that `/abort` counts while the message is transcribed; after an `/abort`, the voice message is still returned to the restarted agent; the owner: "Keep it".
+- A `receive` that starts to wait while a received voice message of its chat is held for its transcription keeps the chat's status message, or queues a waiting one in an eligible chat, so that `/abort` counts while the message is transcribed; after an `/abort`, the voice message is returned to the waiting `receive`, so to the restarted agent when the aborted run stops before the transcription ends, as for any message that arrives then; the owner: "Keep it".

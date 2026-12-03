@@ -357,7 +357,7 @@ Notes:
 - Exact progress text: `No new messages in CHAT; waiting until TIME.` ([`AgentTools.receive`](../src/tools.ts)).
 - With `history`, after the wait the server reads pages of 100 items: `before` the first returned message, or `last` when none is returned, then `before` the first item of the previous page, until it holds `history` message items that are not new or live and have no `itemDeleted`, or a page is short; the agent's own items are named as in `connect` ([`AgentTools.receive`, `historyMessages`](../src/tools.ts), [`historyItems`](../src/messages.ts)).
 - The wait is also ended when a scheduled prompt of the chat is made due; the prompt is returned in `scheduled` ([44](#44-scheduled-prompts)).
-- Before the wait, the status message of the chat is deleted; when messages are returned in a chat eligible for a status message, a status message is started ([`AgentTools.receive`](../src/tools.ts), [49](#49-status-message-while-the-agent-works)).
+- Before the wait, the status message of the chat is deleted, unless a received voice message of the chat is held for its transcription; when messages or due scheduled prompts are returned in a chat eligible for a status message, a status message is started ([`AgentTools.receive`](../src/tools.ts), [49](#49-status-message-while-the-agent-works)).
 
 Source: [`AgentTools.receive`, `isFinal`, `historyMessages`](../src/tools.ts), [`unreadItems`, `historyItems`, `reportProgress`, `nextChange`, `awaitResponses`](../src/messages.ts).
 
