@@ -1,3 +1,4 @@
+import {existsSync, readFileSync} from "fs"
 import {Server} from "http"
 import {join} from "path"
 import {McpServer, McpServerFactory} from "@modelcontextprotocol/server"
@@ -14,6 +15,9 @@ import {ChatItemsWatch} from "./messages"
 import {Schedules} from "./schedule"
 import {AgentTools, instructions} from "./tools"
 import {version} from "./version"
+
+// spec: spec/architecture.md#serve-fullversion
+const fullVersion: string = versionWithCommit(join(__dirname, "commit.txt"))
 
 export type QrCodeSize = "small" | "large"
 
@@ -80,7 +84,7 @@ export async function startServer(options: ServeOptions): Promise<RunningServer>
     writeHeadersFile(data, token)
     const model = options.model === undefined ? undefined : modelAtStart(options.model)
     const chat = await api.ChatApi.init({type: "sqlite", filePrefix: join(data, "simplex")})
-    log(`SimpleX MCP server ${version}, agent "${name}"`)
+    log(`SimpleX MCP server ${fullVersion}, agent "${name}"`)
     log(`Data folder: ${data}`)
     log(`Approval mode: ${options.approve}`)
     if (audio !== undefined) log(`Audio: ${audio.url}, speech-to-text ${audio.stt}, text-to-speech ${audio.tts}${audio.voice === undefined ? "" : `, voice ${audio.voice}`}`)
@@ -137,6 +141,7 @@ async function startAgent(chat: api.ChatApi, options: ServeOptions, token: strin
   started = true
   schedules.start()
   log(`Listening on http://127.0.0.1:${port}/mcp`)
+  await control.postRestartNotice(`SimpleX MCP server ${fullVersion} started.`).catch(error => logError("restart notice", error))
   let controlEvents = Promise.resolve()
   let stopped = false
   await events(async event => {
@@ -176,6 +181,11 @@ async function startAgent(chat: api.ChatApi, options: ServeOptions, token: strin
 // spec: spec/architecture.md#serve-registerhint
 export function registerHint({name, data, dataGiven}: ServeOptions): string {
   return `Add the agent to Claude Code:\n  npx -y @simplex-chat/mcp register ${name}${dataGiven ? ` --data ${shellPath(data)}` : ""}`
+}
+
+// spec: spec/architecture.md#serve-versionwithcommit
+export function versionWithCommit(commitFile: string): string {
+  return existsSync(commitFile) ? `${version} (${readFileSync(commitFile, "utf8").trim()})` : version
 }
 
 // spec: spec/architecture.md#serve-waitforcancelledcards

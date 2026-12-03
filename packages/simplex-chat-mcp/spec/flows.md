@@ -79,6 +79,10 @@ Claude Code plugin ([participants](#claude-code-plugin-flows)):
 46. [`/secret` and its use](#46-secret-and-its-use)
 47. [`/model`](#47-model)
 
+`serve`, from the next version:
+
+48. [Restart notice](#48-restart-notice)
+
 ---
 
 ## 1. First start and the owner joins
@@ -115,6 +119,8 @@ sequenceDiagram
   K->>P: join line, QR code, link, QR hint, owner line
   S->>S: schedule timer started
   S->>P: Listening on http://127.0.0.1:5226/mcp
+  S->>K: postRestartNotice
+  K->>C: apiSendTextMessage #35;G "SimpleX MCP server VERSION started."
   O->>C: joins by the link
   C->>S: joinedGroupMember
   S->>K: onEvent, queued
@@ -136,8 +142,9 @@ Notes:
 - The server runs `ownerJoined` for every `joinedGroupMember` event of a human without `--owners`, and the link is deleted in that handler ([`Control.onEvent`, `ownerJoined`](../src/control.ts)).
 - With `--secrets-folder`, the folder is created before the user is read, when missing ([`startAgent`](../src/serve.ts)).
 - With `--models`, the model line is `Model: NAME (PROVIDER/MODEL), in FILE`, and `load` sets the menu with `/model` by one `apiUpdateGroupProfile`, as the new group has the menu without it ([`startServer`](../src/serve.ts), [`Control.load`, `createControlChat`](../src/control.ts)).
+- The restart notice is posted before anyone joins; the control chat has history on, so the core sends it to the owner with the chat's history ([`createControlChat`](../src/control.ts), [flow 48](#48-restart-notice)).
 
-Source: [`main`, `readStdin`](../src/cli.ts), [`startServer`, `startAgent`](../src/serve.ts), [`prepareCore`, `deletePresetContacts`, `updatedUser`, `bufferEvents`, `setTempFolder`](../src/core.ts), [`createDataFolder`, `acquireLock`, `releaseLock`, `serverToken`, `headersFile`, `writeHeadersFile`, `writeServerFile`, `modelAtStart`, `writeModelFile`](../src/files.ts), [`startHttp`](../src/http.ts), [`Control.load`, `rename`, `describe`, `updateProfile`, `start`, `startOwners`, `openLink`, `deleteLink`, `findControlGroup`, `controlDataOf`, `createControlChat`, `createGroup`](../src/control.ts).
+Source: [`main`, `readStdin`](../src/cli.ts), [`startServer`, `startAgent`](../src/serve.ts), [`prepareCore`, `deletePresetContacts`, `updatedUser`, `bufferEvents`, `setTempFolder`](../src/core.ts), [`createDataFolder`, `acquireLock`, `releaseLock`, `serverToken`, `headersFile`, `writeHeadersFile`, `writeServerFile`, `modelAtStart`, `writeModelFile`](../src/files.ts), [`startHttp`](../src/http.ts), [`Control.load`, `rename`, `describe`, `updateProfile`, `start`, `postRestartNotice`, `startOwners`, `openLink`, `deleteLink`, `findControlGroup`, `controlDataOf`, `createControlChat`, `createGroup`](../src/control.ts).
 
 ---
 
@@ -555,7 +562,7 @@ sequenceDiagram
   S->>C: close
   S->>S: remove DATA/lock
   S->>P: Stopped.
-  Note over P,O: next start: counter continues, /approve of an old number: Action N is not pending.
+  Note over P,O: next start: counter continues, restart notice (flow 44), /approve of an old number: Action N is not pending.
 ```
 
 Notes:
@@ -2264,3 +2271,40 @@ Notes:
 - The script that runs opencode is outside the server; its contract is in [Reference](../REFERENCE.md#the-agents-model).
 
 Source: [`Control.onMessage`, `switchModel`, `ownerRequest`](../src/control.ts), [`writeModelFile`](../src/files.ts).
+
+---
+
+## 48. Restart notice
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant S as serve.ts
+  participant K as Control
+  participant C as Core
+  participant O as Owner
+  P->>S: simplex-mcp serve my-agent
+  S->>P: SimpleX MCP server VERSION (COMMIT), agent "my-agent"
+  S->>K: start: owner setup
+  S->>P: Listening on http://127.0.0.1:5226/mcp
+  S->>K: postRestartNotice "SimpleX MCP server VERSION (COMMIT) started."
+  K->>C: apiSendTextMessage #35;G
+  C->>O: SimpleX MCP server VERSION (COMMIT) started.
+  alt the post failed
+    C-->>K: error
+    K-->>S: error
+    S->>P: restart notice: ERROR (stderr)
+  end
+  S->>S: buffered events replayed
+```
+
+Notes:
+
+- COMMIT is the content of `dist/commit.txt`, trimmed, read once when `serve.ts` is loaded. The file is written by the `prepack` script with the output of `git rev-parse --short=10 HEAD`, unless git or the write fails, and deleted by `postpack`. Without the file, ` (COMMIT)` is left out of both lines ([`prepack`, `postpack`](../package.json), [`fullVersion`, `versionWithCommit`](../src/serve.ts)).
+- The package version alone is in the MCP server info (`factory` in [`startAgent`](../src/serve.ts)).
+- The notice is posted only in the agent control chat, in both modes; the chats under a standing approval of messages get none ([`Control.postRestartNotice`](../src/control.ts)).
+- With a lost control chat, no notice is posted ([`Control.postRestartNotice`](../src/control.ts)).
+- The notice is not an action: no action number, card or log line is made for it ([`Control.postRestartNotice`](../src/control.ts)).
+- The HTTP listener serves calls to `/mcp` from `started = true`, before `Listening on ...`, also during the post; the buffered events are replayed after the post ([`startAgent`](../src/serve.ts)).
+
+Source: [`fullVersion`, `startServer`, `startAgent`, `versionWithCommit`](../src/serve.ts), [`Control.postRestartNotice`](../src/control.ts), [`prepack`, `postpack`](../package.json).

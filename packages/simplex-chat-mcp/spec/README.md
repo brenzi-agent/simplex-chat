@@ -26,6 +26,8 @@ A tool call is held open by the server until the owner decides and, for `connect
 
 An owner can also schedule prompts for a chat with `/schedule CHAT CRON PROMPT` in the agent control chat. At each minute that the cron expression matches in the server's local time, the prompt becomes due; it is returned by the next `receive` of that chat in the field `scheduled`, and a waiting `receive` of that chat ends at once. A schedule applies only while its author is an approver.
 
+From the next version, at each start, after the owner setup and unless the control chat is lost, the server posts `SimpleX MCP server VERSION (COMMIT) started.` in the agent control chat only. COMMIT is the commit of the build, from `dist/commit.txt` of the package; without the file, ` (COMMIT)` is left out.
+
 The server keeps actions, downloads and due scheduled prompts in memory, and they are lost when the process exits. The action counter, the standing approvals and the schedules are stored as custom data in the chat database. The token, the headers file for the host, the server record and the lock are files in the data folder; downloaded files are in its `files` folder, one folder per chat, with the transcripts of voice files beside them. The selected model is stored only in the file of `--model-file`, outside the data folder.
 
 With `--secrets-folder`, an approver sets a secret with `/secret NAME VALUE` in the control chat: the server deletes the message for all members and writes the value to a file of the secrets folder. `list` returns the folder and the names, and the agent uses a value in shell commands by its path. With the package's opencode plugin, the values are replaced in the requests that opencode sends to the model.
@@ -201,7 +203,7 @@ graph TD
 | [`register.ts`](../src/register.ts) | `register` command: Claude Code entry of a `serve` agent |
 | [`tools.ts`](../src/tools.ts) | tool schemas, descriptions, handlers, connect plans, perform steps, downloads, files to send, chat owners |
 | [`actions.ts`](../src/actions.ts) | action records, state machine, expiry timers, per-session limits, stop |
-| [`control.ts`](../src/control.ts) | agent control chat and session groups: link, owners, owner commands, cards, counter, schedule storage |
+| [`control.ts`](../src/control.ts) | agent control chat and session groups: link, owners, owner commands, cards, counter, schedule storage, restart notice |
 | [`schedule.ts`](../src/schedule.ts) | scheduled prompts: cron check and matching, minute timer, due prompts per chat |
 | [`messages.ts`](../src/messages.ts) | message items and their files, item watch, waits, unread and history paging, display names, durations |
 | [`audio.ts`](../src/audio.ts) | speech-to-text and text-to-speech requests, the queue of transcriptions, transcript files |
