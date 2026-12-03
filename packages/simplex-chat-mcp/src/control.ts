@@ -171,8 +171,7 @@ Every member who can post in this chat may use /help; the other commands are for
 const sessionHelpHelp = `${helpUsage}
 Only admins and owners of this group can send / commands, /help included, and approve actions.`
 // spec: spec/api.md#control-commands
-const helpTexts = new Map<string, string>([
-  ["", `${commandsHelp}\n${modelLine}\n${scheduleLines}\n${secretLines}\n${helpLine}`],
+const sharedHelpTexts: [string, string][] = [
   ["approve", approveHelp],
   ["reject", approveHelp],
   ["receive", receiveHelp],
@@ -183,19 +182,23 @@ const helpTexts = new Map<string, string>([
   ["delete", deleteHelp],
   ["pending", pendingHelp],
   ["list", listHelp],
-  ["model", modelHelp],
   ["schedule", scheduleHelp],
   ["unschedule", scheduleHelp],
   ["schedules", scheduleHelp],
+  ["help", helpHelp],
+]
+// spec: spec/api.md#control-commands
+const helpTexts = new Map<string, string>([
+  ...sharedHelpTexts,
+  ["", `${commandsHelp}\n${modelLine}\n${scheduleLines}\n${secretLines}\n${helpLine}`],
+  ["model", modelHelp],
   ["secret", secretHelp],
   ["unsecret", secretHelp],
   ["secrets", secretHelp],
-  ["help", helpHelp],
 ])
-const serveTopics = ["model", "secret", "unsecret", "secrets"]
 // spec: spec/api.md#session-groups
 const sessionHelpTexts = new Map<string, string>([
-  ...[...helpTexts].filter(([topic]) => !serveTopics.includes(topic)),
+  ...sharedHelpTexts,
   ["", `${commandsHelp}\n${scheduleLines}\n${sessionCommandsHelp}\n${helpLine}`],
   ["approve", sessionApproveHelp],
   ["reject", sessionApproveHelp],
