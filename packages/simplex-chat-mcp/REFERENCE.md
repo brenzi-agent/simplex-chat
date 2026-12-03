@@ -448,7 +448,7 @@ Incognito: the core creates a random profile for that one chat, so peers of diff
 
 In mode `requests`, the server shows what the agent does in a live message, the status message, in a chat approved for all messages where the agent can post: a chat with a person, a group or a business chat. Channels and chats with bots and agents are excluded. In a group, every member sees the status message and its notes.
 
-- The server posts the status message when messages are returned by a `receive`, unless the chat has one.
+- The server posts the status message when messages or due scheduled prompts are returned by a `receive`, unless the chat has one.
 - The server also posts the status message at once when it receives a message in that chat, unless the chat has one, with the label `received, waiting for the agent`: the owner sees at once that the server runs, also while the agent is not in a `receive` of that chat. A live message is received when its sender completes it; an edit of a message posts no status message. When messages of that chat are returned by a `receive` or by a `send`, the label is changed to `thinking` at once.
 - With `live: true`, the text of a `send`, a note, is shown under the status line at once, and a status message is posted when the chat has none. Such a call is not an action: `status: live` is returned at once. A note with `file`, `voice`, `reply_to` or `mention`, a note above 2000 characters, and a note to another chat are refused. In the description of `receive`, the agent is asked to call `send` with `live: true` and a short note in the same response as the tool call of a step that takes minutes.
 - The agent's next message to that chat without `live` is sent as a new message, and the status message is then deleted for everyone.
@@ -492,7 +492,7 @@ The status line is updated 3 seconds apart at first, then at a tenth of its age,
 
 The server deletes the status message for everyone:
 - after the agent's next message to that chat without `live` is sent;
-- when the agent starts to wait in a `receive` of that chat;
+- when the agent starts to wait in a `receive` of that chat, unless a received voice message is transcribed then: the status message stays, and one with the label `received, waiting for the agent` is posted when the chat has none;
 - when the agent leaves the chat, and at `/leave`;
 - at the next update or check once the conditions above are no longer met in the chat, for example after `/revoke`, or after the agent loses its control chat;
 - 23 hours after the start, at the next check or note; a note at that age is shown in a new status message;

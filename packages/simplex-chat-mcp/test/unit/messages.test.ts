@@ -2892,6 +2892,42 @@ describe("voice messages", () => {
     expect(chat.commands.at(-1)).toBe("/_read chat items #15 30")
   })
 
+  it("keeps the waiting status message of an approved chat while a waiting receive holds its voice message for transcription, so that an /abort counts", async () => {
+    const chat = voiceChat([])
+    const abort = jest.fn()
+    const {tools, watch} = agentTools(chat, actionsWith("requests", fakeHooks()), () => "Alice", undefined, abort, undefined, {url: server.url, stt: "stt", tts: "tts"})
+    const voice = arrive(chat, tools, watch)
+    await until(() => chat.sent.length === 1)
+    const receiving = tools.call("receive", {chat: "#15", wait: 30}, signal().call)
+    for (let i = 0; i < 5; i++) await flushed()
+    expect([texts(chat), chat.deletedItems]).toEqual([["◐ received, waiting for the agent · 0:00 · /abort"], []])
+    const abortItem = item(31, "/abort", {type: "groupRcv", groupMember: switchback})
+    chat.chats.get("#15")!.items.push(abortItem)
+    expect(tools.onNewItems([event(trail, abortItem)])).toEqual([])
+    expect(abort).toHaveBeenCalledTimes(1)
+    servedFrom(chat, [knownServer])
+    tools.onFileDescription()
+    await until(() => chat.commands.some(cmd => cmd.startsWith("/freceive")))
+    complete(tools, voice)
+    expect(await receivedFiles(receiving)).toEqual([[30, {...received, transcript: "Grüezi."}]])
+  })
+
+  it("posts a waiting status message in an approved chat when a waiting receive holds its voice message for transcription after the status ended", async () => {
+    const chat = voiceChat([])
+    const {tools, watch} = agentTools(chat, actionsWith("requests", fakeHooks()), () => "Alice", undefined, jest.fn(), undefined, {url: server.url, stt: "stt", tts: "tts"})
+    const voice = arrive(chat, tools, watch)
+    await until(() => chat.sent.length === 1)
+    await tools.statuses.end("#15")
+    const receiving = tools.call("receive", {chat: "#15", wait: 30}, signal().call)
+    await until(() => chat.sent.length === 2)
+    expect(texts(chat)).toEqual(["◐ received, waiting for the agent · 0:00 · /abort", "◐ received, waiting for the agent · 0:00 · /abort"])
+    servedFrom(chat, [knownServer])
+    tools.onFileDescription()
+    await until(() => chat.commands.some(cmd => cmd.startsWith("/freceive")))
+    complete(tools, voice)
+    expect(await receivedFiles(receiving)).toEqual([[30, {...received, transcript: "Grüezi."}]])
+  })
+
   it("leaves a voice message out of the results of receive and send until it is transcribed, unread and counted in more", async () => {
     const chat = voiceChat([])
     chat.nextItemId = 20

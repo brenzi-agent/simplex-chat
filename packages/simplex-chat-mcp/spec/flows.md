@@ -2152,6 +2152,9 @@ sequenceDiagram
   Q->>P: Scheduled prompt 1 of #35;15 is due.
   Q->>T: wake
   T->>Q: take #35;15
+  opt #35;15 eligible for a status message
+    T->>C: apiSendMessages #35;15 [◐ thinking · 0:00] live
+  end
   T->>Q: stop listening
   T-->>A: {chat: #35;15, messages: [], more: 0, scheduled: [{prompt: "Post the trail report.", at: "YYYY-MM-DD 06:00 UTC"}]}
   A->>T: send {chat: #35;15, text}
@@ -2163,6 +2166,7 @@ Notes:
 - At its due time, an entry is skipped while member `byId` is not an approver or the control chat is lost ([`Schedules.markDue`](../src/schedule.ts), [`Control.isCurrentApprover`](../src/control.ts)).
 - One due prompt is kept per entry, with the minute it first became due; after `take`, the entry becomes due again at its next match ([`Schedules.take`, `markDue`](../src/schedule.ts)).
 - A call with a due prompt of its chat is answered without a wait; the prompts are taken after the returned messages are marked read, so after an aborted call they stay due ([`AgentTools.receive`](../src/tools.ts)).
+- In a chat eligible for a status message, the status message is started after the prompts are taken, as for returned messages, so the work on a scheduled prompt shows it and `/abort` counts during that work ([API 1.12](api.md#112-status-message), [`AgentTools.receive`](../src/tools.ts)).
 - By `/unschedule #15 1`, the entry and its due prompt are removed, and the later entries are renumbered; by `leave` and `/leave`, the schedules of the chat are dropped; by `/give` in a plugin session group, they are moved to the receiving session, without their due prompts ([`Control.removeSchedule`, `give`](../src/control.ts), [`Schedules.set`](../src/schedule.ts), [`AgentTools.leaveChat`](../src/tools.ts), [flow 24](#24-give)).
 - `/schedules` is answered from the custom data of all chats ([`Control.schedulesText`](../src/control.ts)).
 - Prompts due while the server is stopped are not delivered later ([`startAgent`](../src/serve.ts)).
@@ -2399,7 +2403,7 @@ Notes:
 - At the 50th render, the line is `◌ working since YYYY-MM-DD HH:MM UTC`, or `◌ received, waiting for the agent since YYYY-MM-DD HH:MM UTC` for a waiting status; later ticks are run every 5 min without a render, and notes are rendered up to the 59th render ([`Statuses.tick`, `schedule`, `statusText`](../src/status.ts)).
 - A note is checked as a `send` up to the role check, then by `statusRefusal`; it is rendered at once without an action, and the result is returned without a wait ([`AgentTools.send`, `showNote`](../src/tools.ts), [`Statuses.show`](../src/status.ts)).
 - The answer is a new message; the status message is deleted after `apiSendMessages` returns, and it is kept after a failed answer ([`AgentTools.performSend`](../src/tools.ts)). The outcome of the answer is posted to the control chat as in [6](#6-send-under-a-standing-approval-and-revoke).
-- Other deletions: a `receive` of #9 that waits, `leave` and `/leave`, a tick of a chat that is not eligible, 23 hours, 30 minutes without calls from 50 renders, the end of the turns of the Claude Code sessions with the status hooks ([50](#50-claude-code-activity-in-the-status-message)), a failed send or update of the status, the stop ([API 1.12](api.md#112-status-message)). At an `/abort`, the status is ended with `◼ aborted` in place of the deletion ([51](#51-abort-in-a-status-message)).
+- Other deletions: a `receive` of #9 that waits while no received voice message of #9 is held for its transcription, `leave` and `/leave`, a tick of a chat that is not eligible, 23 hours, 30 minutes without calls from 50 renders, the end of the turns of the Claude Code sessions with the status hooks ([50](#50-claude-code-activity-in-the-status-message)), a failed send or update of the status, the stop ([API 1.12](api.md#112-status-message)). At an `/abort`, the status is ended with `◼ aborted` in place of the deletion ([51](#51-abort-in-a-status-message)).
 - A render queued while the first send of a status runs is sent after it. When that send fails, a new live item is posted for the queued render, and that item is removed by the deletion queued after it ([`LiveMessage.queueText`, `showMessage`](../../simplex-chat-nodejs/src/api.ts), [`Statuses.failed`](../src/status.ts)).
 - Polls are shared by all status messages for 3 s; one 1 s deadline is set for all requests of a poll; a failed poll is logged as `inference endpoint: ERROR` unless the previous one failed ([`inferencePoller`](../src/inference.ts), [`Statuses.inferred`](../src/status.ts)).
 
