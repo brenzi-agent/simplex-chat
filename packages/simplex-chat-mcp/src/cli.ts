@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {homedir} from "os"
-import {join, resolve} from "path"
+import {join, resolve, sep} from "path"
 import {Mode} from "./actions"
 import {AudioOptions} from "./audio"
 import {ask, sessionStart, turn} from "./hook"
@@ -49,6 +49,8 @@ serve options:
                          transcribe voice messages and send voice replies with
                          the OpenAI-compatible audio API at URL: speech-to-text
                          model STT, text-to-speech model TTS, its voice VOICE
+  --secrets-folder DIR   folder of the secrets that owners set with /secret,
+                         one file per name; disjoint from the data folder
 
 register options:
   --scope SCOPE          user (default) or local
@@ -129,6 +131,9 @@ function serveOptions(name: string, options: OptionReader, home: string): ServeO
       case "--audio":
         serve.audio = audioOptions(options.value(option))
         break
+      case "--secrets-folder":
+        serve.secrets = resolve(options.value(option))
+        break
       default:
         throw unknownOption(option)
     }
@@ -136,6 +141,8 @@ function serveOptions(name: string, options: OptionReader, home: string): ServeO
   if (serve.resetOwners && serve.owners !== undefined && serve.owners.length > 0) {
     throw usageError("--reset-owners takes --owners without a list: member IDs change in a new agent control chat.")
   }
+  const within = (folder: string, path: string): boolean => join(path, sep).startsWith(join(folder, sep))
+  if (serve.secrets !== undefined && (within(serve.data, serve.secrets) || within(serve.secrets, serve.data))) throw usageError(`--secrets-folder: a folder disjoint from the data folder expected, got ${serve.secrets}`)
   return serve
 }
 
