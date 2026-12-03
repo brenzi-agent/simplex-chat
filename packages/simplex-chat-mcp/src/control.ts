@@ -80,13 +80,18 @@ const commandsHelp = `/'approve N' or /'approve CHAT N' performs pending action 
 /'receive CHAT N' downloads the file of pending download N; /'receive CHAT N all' also approves later files from CHAT on the agent's XFTP servers.
 /'forward CHAT N' sends you the file of pending download N here.
 /'revoke CHAT' ends the approval of all sends to CHAT.
+/'copies CHAT off' stops the copies here of the agent's sends to CHAT under /'approve CHAT all'; /'copies CHAT on' posts them again.
 /'leave CHAT' leaves the group or deletes the contact CHAT.
 /'delete CHAT files' deletes the agent's files from CHAT.
 /pending lists the pending actions.
-/list lists the agent's chats and their approvals.
-/'schedule CHAT CRON PROMPT' schedules a prompt for the agent in CHAT.
+/list lists the agent's chats and their approvals.`
+const modelLine = "/model shows the agent's model; /'model NAME' switches the agent to model NAME."
+const scheduleLines = `/'schedule CHAT CRON PROMPT' schedules a prompt for the agent in CHAT.
 /'unschedule CHAT N' removes schedule N of CHAT.
 /schedules lists the schedules of all chats.`
+const secretLines = `/'secret NAME VALUE' sets secret NAME for the agent's commands; your message is deleted.
+/'unsecret NAME' removes secret NAME.
+/secrets lists the secrets.`
 // spec: spec/api.md#session-groups
 const sessionCommandsHelp = `/'approve N all' allows pending tool use N and approves its tool for the rest of this session.
 /'answer N K' answers Claude Code's question N with option K.
@@ -108,6 +113,9 @@ Example: \`/receive #3 7\`. Related: /'help reject', /'help delete'.`
 const revokeHelp = `/'revoke CHAT' ends the approval of all sends to CHAT given with /'approve CHAT all': each later send to CHAT needs approval again.
 /'receive CHAT off' ends the approval of all files from CHAT in the same way.
 Example: \`/revoke #3\`. Related: /list, /'help approve'.`
+const copiesHelp = `/'copies CHAT off' stops the copies here of the messages that the agent sends to CHAT under /'approve CHAT all'; a send that fails is still posted. /'copies CHAT on' posts the copies again.
+The setting stays after /'revoke CHAT'. In mode requests, /list shows \`copies off\` for CHAT.
+Example: \`/copies #3 off\`. Related: /'help approve'.`
 const leaveHelp = `/'leave CHAT' makes the agent leave the group CHAT, or delete the contact CHAT, at once; the chat is deleted with its messages and schedules, and its pending actions are rejected.
 The files downloaded for the agent from CHAT are kept until /'delete CHAT files'.
 Example: \`/leave #3\`. Related: /list.`
@@ -125,6 +133,15 @@ The agent's \`receive\` of CHAT returns a due prompt once; until then, the later
 A member who approves actions adds a schedule, and its prompts become due only while that member approves actions.
 /'unschedule CHAT N' removes schedule N of CHAT and renumbers the later ones. /schedules lists up to ${listedSchedules} schedules of all chats.
 Example: \`/schedule #3 0 7 * * 1-5 Post the trail report.\`, at 07:00 on weekdays.`
+const modelHelp = `/model shows the agent's model and the commands of the other models.
+/'model NAME' switches the agent to model NAME: the server writes its PROVIDER/MODEL to the model file, and the script that runs the agent restarts it with that model.
+NAME: a name that /model shows. The models are set by the server's --models option.
+Example: \`/model coder\`.`
+const secretHelp = `/'secret NAME VALUE' sets secret NAME to VALUE for the agent's commands. The server first deletes your message for everyone, and the agent gets the name of the secret, not its value.
+NAME: capital letters, digits and _, starting with a letter, up to 64 characters. VALUE: the rest of the line, 8 characters or more.
+/'unsecret NAME' removes secret NAME. /secrets lists the secrets, with who set each and when.
+These commands work when the server runs with --secrets-folder.
+Example: \`/secret API_TOKEN 8f3k2m9q\`.`
 const giveHelp = `/'give CHAT N' gives the agent's chat CHAT to session N, so that only session N and the commands of its group can use CHAT; the pending actions of CHAT here are rejected, and its schedules move to session N without their due prompts.
 CHAT: a chat ID from /list. N: a session number from /sessions in the Main group.
 Example: \`/give @3 2\`. Related: /list.`
@@ -155,25 +172,31 @@ const sessionHelpHelp = `${helpUsage}
 Only admins and owners of this group can send / commands, /help included, and approve actions.`
 // spec: spec/api.md#control-commands
 const helpTexts = new Map<string, string>([
-  ["", `${commandsHelp}\n${helpLine}`],
+  ["", `${commandsHelp}\n${modelLine}\n${scheduleLines}\n${secretLines}\n${helpLine}`],
   ["approve", approveHelp],
   ["reject", approveHelp],
   ["receive", receiveHelp],
   ["forward", receiveHelp],
   ["revoke", revokeHelp],
+  ["copies", copiesHelp],
   ["leave", leaveHelp],
   ["delete", deleteHelp],
   ["pending", pendingHelp],
   ["list", listHelp],
+  ["model", modelHelp],
   ["schedule", scheduleHelp],
   ["unschedule", scheduleHelp],
   ["schedules", scheduleHelp],
+  ["secret", secretHelp],
+  ["unsecret", secretHelp],
+  ["secrets", secretHelp],
   ["help", helpHelp],
 ])
+const serveTopics = ["model", "secret", "unsecret", "secrets"]
 // spec: spec/api.md#session-groups
 const sessionHelpTexts = new Map<string, string>([
-  ...helpTexts,
-  ["", `${commandsHelp}\n${sessionCommandsHelp}\n${helpLine}`],
+  ...[...helpTexts].filter(([topic]) => !serveTopics.includes(topic)),
+  ["", `${commandsHelp}\n${scheduleLines}\n${sessionCommandsHelp}\n${helpLine}`],
   ["approve", sessionApproveHelp],
   ["reject", sessionApproveHelp],
   ["answer", answerHelp],

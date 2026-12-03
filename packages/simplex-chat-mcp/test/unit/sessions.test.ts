@@ -2402,7 +2402,8 @@ describe("session channel", () => {
     const {session} = await channel(chat)
     const help = async (topic: string): Promise<string[]> => (await session.control.ownerCommand(invitedAlice, {keyword: "help", params: topic}))!.split("\n")
     const lines = await help("")
-    expect(lines.map(line => /^\/'?(\w+)/.exec(line)![1])).toEqual(["approve", "reject", "receive", "forward", "revoke", "leave", "delete", "pending", "list", "schedule", "unschedule", "schedules", "approve", "answer", "revoke", "give", "observer", "help"])
+    expect(lines.map(line => /^\/'?(\w+)/.exec(line)![1])).toEqual(["approve", "reject", "receive", "forward", "revoke", "copies", "leave", "delete", "pending", "list", "schedule", "unschedule", "schedules", "approve", "answer", "revoke", "give", "observer", "help"])
+    for (const topic of ["model", "secret", "unsecret", "secrets"]) expect(await help(topic)).toEqual(["No help for that. /help lists the commands."])
     expect(lines.slice(-6)).toEqual([
       "/'approve N all' allows pending tool use N and approves its tool for the rest of this session.",
       "/'answer N K' answers Claude Code's question N with option K.",

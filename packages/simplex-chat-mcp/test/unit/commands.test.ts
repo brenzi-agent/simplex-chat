@@ -1041,13 +1041,18 @@ describe("help", () => {
       "/'receive CHAT N' downloads the file of pending download N; /'receive CHAT N all' also approves later files from CHAT on the agent's XFTP servers.",
       "/'forward CHAT N' sends you the file of pending download N here.",
       "/'revoke CHAT' ends the approval of all sends to CHAT.",
+      "/'copies CHAT off' stops the copies here of the agent's sends to CHAT under /'approve CHAT all'; /'copies CHAT on' posts them again.",
       "/'leave CHAT' leaves the group or deletes the contact CHAT.",
       "/'delete CHAT files' deletes the agent's files from CHAT.",
       "/pending lists the pending actions.",
       "/list lists the agent's chats and their approvals.",
+      "/model shows the agent's model; /'model NAME' switches the agent to model NAME.",
       "/'schedule CHAT CRON PROMPT' schedules a prompt for the agent in CHAT.",
       "/'unschedule CHAT N' removes schedule N of CHAT.",
       "/schedules lists the schedules of all chats.",
+      "/'secret NAME VALUE' sets secret NAME for the agent's commands; your message is deleted.",
+      "/'unsecret NAME' removes secret NAME.",
+      "/secrets lists the secrets.",
       "/'help COMMAND' shows how to use COMMAND, such as /'help schedule'.",
     ]
     for (const sender of [alice, bob]) expect((await control.ownerCommand(sender, parseCommand("/help")!))!.split("\n")).toEqual(lines)
@@ -1064,8 +1069,8 @@ describe("help", () => {
       expect(texts[topic]).not.toBe(noHelp)
       expect(await help(bob, `/${topic}`)).toBe(texts[topic])
     }
-    expect([texts.reject, texts.forward, texts.unschedule, texts.schedules]).toEqual([texts.approve, texts.receive, texts.schedule, texts.schedule])
-    expect(new Set(Object.values(texts)).size).toBe(9)
+    expect([texts.reject, texts.forward, texts.unschedule, texts.schedules, texts.unsecret, texts.secrets]).toEqual([texts.approve, texts.receive, texts.schedule, texts.schedule, texts.secret, texts.secret])
+    expect(new Set(Object.values(texts)).size).toBe(12)
     expect(Object.values(texts)).not.toContain(await help(alice, ""))
     expect(Object.values(texts).filter(text => text!.includes("TOOL"))).toEqual([])
   })
@@ -1081,6 +1086,29 @@ describe("help", () => {
       "A member who approves actions adds a schedule, and its prompts become due only while that member approves actions.",
       "/'unschedule CHAT N' removes schedule N of CHAT and renumbers the later ones. /schedules lists up to 100 schedules of all chats.",
       "Example: `/schedule #3 0 7 * * 1-5 Post the trail report.`, at 07:00 on weekdays.",
+    ])
+  })
+
+  it("explains /copies, /model and the secret commands, with the failed sends that /copies posts, the model file and the deletion of a /secret message", async () => {
+    const {control} = await setup()
+    const help = async (topic: string): Promise<string[]> => (await control.ownerCommand(bob, parseCommand(`/help ${topic}`)!))!.split("\n")
+    expect(await help("copies")).toEqual([
+      "/'copies CHAT off' stops the copies here of the messages that the agent sends to CHAT under /'approve CHAT all'; a send that fails is still posted. /'copies CHAT on' posts the copies again.",
+      "The setting stays after /'revoke CHAT'. In mode requests, /list shows `copies off` for CHAT.",
+      "Example: `/copies #3 off`. Related: /'help approve'.",
+    ])
+    expect(await help("model")).toEqual([
+      "/model shows the agent's model and the commands of the other models.",
+      "/'model NAME' switches the agent to model NAME: the server writes its PROVIDER/MODEL to the model file, and the script that runs the agent restarts it with that model.",
+      "NAME: a name that /model shows. The models are set by the server's --models option.",
+      "Example: `/model coder`.",
+    ])
+    expect(await help("secret")).toEqual([
+      "/'secret NAME VALUE' sets secret NAME to VALUE for the agent's commands. The server first deletes your message for everyone, and the agent gets the name of the secret, not its value.",
+      "NAME: capital letters, digits and _, starting with a letter, up to 64 characters. VALUE: the rest of the line, 8 characters or more.",
+      "/'unsecret NAME' removes secret NAME. /secrets lists the secrets, with who set each and when.",
+      "These commands work when the server runs with --secrets-folder.",
+      "Example: `/secret API_TOKEN 8f3k2m9q`.",
     ])
   })
 

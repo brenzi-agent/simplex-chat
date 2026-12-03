@@ -2487,7 +2487,7 @@ C6      Claude Code closes the request stream when a call times out or its task 
 
 - `receive` takes `history`, 1 to 50: the last message items of the chat before the new ones, the agent's own included and named as in `connect`; new and live items, and items with `itemDeleted`, are left out, and history items are not marked read (`plans/2026-11-12-mcp-history.md`).
 - The reply to `/help` has one line per command of the commands reply, in its order.
-- How to use a command is shown by `/help COMMAND`, COMMAND written with or without its `/`. One text is given for related commands: `/approve` and `/reject`; `/receive` and `/forward`; `/schedule`, `/unschedule` and `/schedules`.
+- How to use a command is shown by `/help COMMAND`, COMMAND written with or without its `/`. One text is given for related commands: `/approve` and `/reject`; `/receive` and `/forward`; `/schedule`, `/unschedule` and `/schedules`; `/secret`, `/unsecret` and `/secrets`.
 - Other text after `/help` is answered with one fixed reply, without that text.
 - The server answers `/help` and `/help COMMAND` from every member who can post in the agent control chat; it accepts the other commands from approvers only.
 - The command menu has `/help`.
