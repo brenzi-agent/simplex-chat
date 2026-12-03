@@ -1754,8 +1754,13 @@ export class AgentTools {
   }
 
   // spec: spec/architecture.md#tools-agenttools-isfinal
+  private isTranscribed(chatItem: T.ChatItem): boolean {
+    return chatItem.file !== undefined && this.transcribing.has(chatItem.file.fileId)
+  }
+
+  // spec: spec/architecture.md#tools-agenttools-isfinal
   private isFinal(chatItem: T.ChatItem): boolean {
-    return !isLive(chatItem) && (chatItem.file === undefined || !this.transcribing.has(chatItem.file.fileId))
+    return !isLive(chatItem) && !this.isTranscribed(chatItem)
   }
 
   // spec: spec/api.md#tool-receive
@@ -1779,8 +1784,7 @@ export class AgentTools {
       const fresh = (): T.AChatItem[] => arrived.items.filter(({chatItem}) => this.isFinal(chatItem))
       const nothingNew = (): boolean => fresh().length === 0 && (this.agent.schedules?.pending(chat) ?? 0) === 0
       if (nothingNew() && wait > 0) {
-        const transcribing = arrived.items.some(({chatItem}) => !isLive(chatItem) && !this.isFinal(chatItem))
-        if (!transcribing) this.statuses.end(chat)
+        if (!arrived.items.some(({chatItem}) => this.isTranscribed(chatItem))) this.statuses.end(chat)
         else if (this.showsStatus(chat, chatInfo)) this.statuses.queue(chat)
         const deadline = Date.now() + wait * 1000
         const stopProgress = reportProgress(call, () => `No new messages in ${chat}; waiting until ${utcMinutes(deadline)}.`)
