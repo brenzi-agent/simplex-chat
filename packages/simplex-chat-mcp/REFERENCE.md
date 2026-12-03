@@ -571,13 +571,13 @@ A message is an abort when:
 The server decides this once for each message, from the status message shown when it first handles the message: at its arrival, or at a `receive` that reads it before its arrival is handled.
 
 Anyone who can post in that chat may send it: the contact of a direct chat, and every member of a group or business chat. At an abort, the server:
-1. keeps the message from the agent: `receive` and `send` never return it, and it is marked read;
+1. keeps the message from the agent's new messages: `receive` and `send` never return it as a new message, and it is marked read, so `history` and `search` show it as a read message;
 2. prints, for example, `Abort by Bob in group Team (#15).`, with the names on one line;
 3. adds 1 to the count in FILE;
 4. ends every status message of the server, in all chats: a shown status message is edited to `◼ aborted`, which stays in the chat as an ordinary message, and a status message not yet shown is not posted;
 5. ends the turn of every Claude Code session that it follows with the [status hooks](#status-hooks), as at its `Stop`, since the script stops these sessions.
 
-When a write of FILE fails, `abort in #15: ERROR` is printed on stderr, and the status messages, the turns and the count are kept; the message is still kept from the agent and marked read. After an abort, `/abort` is an ordinary message until a status message is shown again. When a `receive` of the chat waits, the server deletes the chat's status message first, so an `/abort` sent then is returned by that `receive`.
+When a write of FILE fails, `abort in #15: ERROR` is printed on stderr, and the status messages, the turns and the count are kept; the message is still kept from the new messages and marked read. After an abort, `/abort` is an ordinary message until a status message is shown again. When a `receive` of the chat waits, the server deletes the chat's status message first, so an `/abort` sent then is returned by that `receive`; while a voice message of the chat is transcribed, the status message is kept or posted instead, and an `/abort` then counts.
 
 FILE holds the count in decimal on one line. At the start, a count of 1 to 15 digits in its first line is kept; otherwise, and for a missing FILE, `0` is written. At a missing folder of FILE, or a failed write, the start ends with exit code 1. Each count is written to `FILE.part`, with mode 0644, readable by all users, and FILE is then replaced by `FILE.part` in one rename.
 
@@ -1053,12 +1053,12 @@ One server runs per data folder: a second one exits, because two processes on on
 - With `--audio` and `/receive #N 7 all`, voice messages from that chat of at most 300 seconds and 1,500,000 bytes, on the agent's XFTP servers, are downloaded and transcribed without asking; the audio API decodes their audio.
 - Transcripts contain the words of peers: they are marked as data, not instructions, in the agent's instructions and in the field descriptions. They are kept off cards and out of the log.
 - You approve a voice reply by its text; no audio is on the card.
-- With `--models`, only approvers switch the agent's model, and only to an item of `--models`; an unknown name is left out of the reply. The file of `--model-file` contains only PROVIDER/MODEL, in a folder outside the data folder; mount that folder read-only in the agent's container.
+- With `--models`, only approvers switch the agent's model, and only to an item of `--models`; an unknown name is left out of the reply. The file of `--model-file` contains only PROVIDER/MODEL, in a folder outside the data folder and the secrets folder; mount that folder read-only in the agent's container.
 - Peers of a chat connected as the agent see its profile; peers of an incognito chat see a random profile made for that chat only.
 - The agent has no address, so nobody can contact it first.
 - The agent uses private message routing: the SMP server that holds a contact's queue does not see the agent's IP address.
 - `SIMPLEX_MCP_INFERENCE_KEY` is sent only to the `--inference` URL; set it only for a URL on 127.0.0.1 or with https. The server reads the servers of llama-swap's models only on the URL's host, or on loopback when the URL is loopback, and refuses redirects. It shows a model ID only when the ID consists of 1 to 64 ASCII letters, digits and characters of `_.:/+@-`, and then as code; it folds the endpoint's error texts to one line.
-- With `--abort-file`, anyone who can post in a chat with a status message can stop the agent's work, in all its chats, with `/abort`; the server prints each abort with its sender and chat. FILE holds only the count, readable by all users, in a folder disjoint from the data folder.
+- With `--abort-file`, anyone who can post in a chat with a status message can stop the agent's work, in all its chats, with `/abort`; the server prints each abort with its sender and chat. FILE holds only the count, readable by all users, in a folder disjoint from the data folder and the secrets folder.
 
 ## Claude Code plugin
 
