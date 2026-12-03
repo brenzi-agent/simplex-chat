@@ -293,8 +293,9 @@ NAME not ^[a-z0-9](-?[a-z0-9])*-?$,   NAME: 1 to 32 lowercase letters, digits an
 --models item not matching, or a      --models: NAME=PROVIDER/MODEL,... expected, got <value>
   repeated name or PROVIDER/MODEL
 --models or --model-file alone        --models and --model-file: both expected.
---model-file folder not disjoint      --model-file: a file in a folder disjoint from the data folder expected, got <file>
-  from the data folder
+--model-file or --abort-file folder   --model-file: a file in a folder disjoint from the data folder expected, got <file>
+  not disjoint from the data folder,    --abort-file: the same; with "secrets folder" for that folder
+  or from the --secrets-folder
 ```
 
 - With `--inference`, the server exits with code 2 before the data folder is created when `SIMPLEX_MCP_INFERENCE_KEY` is empty or has characters other than visible ASCII (0x21-0x7e): `SIMPLEX_MCP_INFERENCE_KEY: visible ASCII characters expected.`

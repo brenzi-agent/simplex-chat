@@ -170,6 +170,15 @@ describe("serve options", () => {
     expect(usage(["serve", "agent", "--approve", "host", "--abort-file", "/tmp/ab/count"])).toBe("--abort-file: status messages are shown only in mode requests.")
   })
 
+  it("refuses an abort file and a model file in a folder not disjoint from the secrets folder", () => {
+    const models = ["--models", "glm=lyceum/glm-5.3"]
+    for (const file of ["/run/agent-secrets/ABORT", "/run/agent-secrets/abort/count", "/run/count"]) {
+      expect(usage(["serve", "agent", "--secrets-folder", "/run/agent-secrets", "--abort-file", file])).toBe(`--abort-file: a file in a folder disjoint from the secrets folder expected, got ${file}`)
+      expect(usage(["serve", "agent", "--secrets-folder", "/run/agent-secrets", ...models, "--model-file", file])).toBe(`--model-file: a file in a folder disjoint from the secrets folder expected, got ${file}`)
+    }
+    expect(parseCommand(["serve", "agent", "--secrets-folder", "/run/agent-secrets", "--abort-file", "/run/agent-model/abort", ...models, "--model-file", "/run/agent-model/model"], home)).toMatchObject({options: {abortFile: "/run/agent-model/abort", model: {file: "/run/agent-model/model"}}})
+  })
+
   it("takes --owners with and without a list", () => {
     expect(parseCommand(["serve", "agent", "--owners", "--port", "5300"], home)).toMatchObject({options: {owners: [], port: 5300}})
     expect(parseCommand(["serve", "agent", "--owners", "3:Alice Smith,7:Bob"], home)).toMatchObject({
@@ -276,13 +285,13 @@ describe("help", () => {
     expect(helpText).toContain("  --owners [ID:NAME,...] only these owners approve; without a list, the link\n")
     expect(helpText).toContain("  --stop-wait SECONDS    at stop, wait SECONDS for cancelled cards and status\n                         deletions to be sent, 0 to 60 (default: 10)\n")
     expect(helpText).toContain("  --inference URL        poll llama-swap or llama-server at URL for the model\n                         state and tokens per second shown in status messages;\n                         the API key, if any, is read from\n                         SIMPLEX_MCP_INFERENCE_KEY; mode requests only\n")
-    expect(helpText).toContain("  --abort-file FILE      show /abort in status messages and count it in FILE\n                         for the script that runs the agent; FILE in a folder\n                         disjoint from the data folder; mode requests only\n")
+    expect(helpText).toContain("  --abort-file FILE      show /abort in status messages and count it in FILE\n                         for the script that runs the agent; FILE in a folder\n                         disjoint from the data and secrets folders; mode\n                         requests only\n")
     expect(helpText).toContain(
       "  --audio URL,STT,TTS[,VOICE]\n                         transcribe voice messages and send voice replies with\n                         the OpenAI-compatible audio API at URL: speech-to-text\n                         model STT, text-to-speech model TTS, its voice VOICE\n",
     )
     expect(helpText).toContain("  --secrets-folder DIR   folder of the secrets that owners set with /secret,\n                         one file per name; disjoint from the data folder\n")
     expect(helpText).toContain("  --models MODELS        opencode models NAME=PROVIDER/MODEL, comma-separated;\n                         /model NAME selects one in the agent control chat;\n                         the first is the default; requires --model-file\n")
-    expect(helpText).toContain("  --model-file FILE      file with the selected PROVIDER/MODEL for the script\n                         that runs opencode; in a folder disjoint from the\n                         data folder\n")
+    expect(helpText).toContain("  --model-file FILE      file with the selected PROVIDER/MODEL for the script\n                         that runs opencode; in a folder disjoint from the\n                         data and secrets folders\n")
     expect(helpText.endsWith("--reset-owners takes --owners without a list.\n")).toBe(true)
   })
 })

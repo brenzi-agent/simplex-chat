@@ -968,10 +968,10 @@ Status hooks, written after `claude mcp add-json` succeeds ([`register`, `status
 | 2 | `--inference: an http or https URL without user name and password expected, got VALUE` | [`inferenceUrl`](../src/cli.ts) |
 | 2 | `--inference: status messages are shown only in mode requests.` | [`serveOptions`](../src/cli.ts) |
 | 2 | `--abort-file: status messages are shown only in mode requests.` | [`serveOptions`](../src/cli.ts) |
-| 2 | `--abort-file: a file in a folder disjoint from the data folder expected, got FILE` | [`serveOptions`](../src/cli.ts) |
 | 2 | `--secrets-folder: a folder disjoint from the data folder expected, got DIR` | [`serveOptions`](../src/cli.ts) |
 | 2 | `--models and --model-file: both expected.` | [`serveOptions`](../src/cli.ts) |
-| 2 | `--model-file: a file in a folder disjoint from the data folder expected, got FILE` | [`serveOptions`](../src/cli.ts) |
+| 2 | `--abort-file: a file in a folder disjoint from the FOLDER folder expected, got FILE`, FOLDER `data`, then `secrets` with `--secrets-folder` | [`serveOptions`](../src/cli.ts) |
+| 2 | `--model-file: a file in a folder disjoint from the FOLDER folder expected, got FILE`, FOLDER `data`, then `secrets` with `--secrets-folder` | [`serveOptions`](../src/cli.ts) |
 | 2 | `SIMPLEX_MCP_INFERENCE_KEY: visible ASCII characters expected.`, with `--inference`, for a set key, empty or with a character outside 0x21 to 0x7e, before the data folder is prepared | [`startServer`, `inferenceKey`](../src/serve.ts) |
 | 2 | `--owners: member ENTRY is not in the agent control chat. Start with --reset-owners --owners, or use the IDs of current members.` | [`Control.startListed`](../src/control.ts) |
 | 1 | `Another server uses DATA (PID N). If no server runs, remove DATA/lock.` | [`acquireLock`, `lockedError`](../src/files.ts) |

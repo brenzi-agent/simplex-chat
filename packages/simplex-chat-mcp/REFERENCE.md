@@ -560,7 +560,7 @@ With the hooks that `register` adds ([Add the agent to Claude Code](#add-the-age
 
 With `--abort-file FILE`, a person in a chat with a status message can stop the agent's work when a script runs the agent: the server counts each `/abort` in FILE, and the script restarts the agent at each change of the count. It applies in mode `requests`.
 
-- FILE is resolved to an absolute path; its folder and the data folder must be disjoint. FILE under the data folder, or the data folder equal to FILE's folder or under it, is refused with `--abort-file: a file in a folder disjoint from the data folder expected, got FILE`, and `--abort-file` with `--approve host` with `--abort-file: status messages are shown only in mode requests.`; both are usage errors, exit code 2.
+- FILE is resolved to an absolute path; its folder must be disjoint from the data folder and from the folder of `--secrets-folder`. FILE under one of them, or one of them equal to FILE's folder or under it, is refused with `--abort-file: a file in a folder disjoint from the data folder expected, got FILE`, or the same with `secrets folder`, and `--abort-file` with `--approve host` with `--abort-file: status messages are shown only in mode requests.`; both are usage errors, exit code 2.
 - The status line ends with ` · /abort`, for example `◓ thinking · 0:03 · /abort` or `◌ working since 2026-11-12 12:00 UTC · /abort`; a note stays under it.
 - The apps make `/abort` tappable only in a direct chat with a bot and in a group or business chat whose profile lists commands, and send it there at a tap. The agent's profile has peer type agent, so in a direct chat with the agent and in groups without commands, `/abort` is shown as text, and the person types it.
 
@@ -907,7 +907,7 @@ The file of `--model-file`, FILE:
 
 - FILE contains the selected PROVIDER/MODEL and a newline, with mode 0644. The server writes `FILE.part` and renames it to FILE.
 - The server writes FILE at each switch, and at a start when FILE is missing or its first line is no PROVIDER/MODEL of `--models`. Otherwise FILE and its model are kept at a start.
-- FILE's folder must exist and be writable by the server. It must be outside the data folder and must not contain it.
+- FILE's folder must exist and be writable by the server. It must be outside the data folder and the secrets folder and must contain neither; otherwise the server exits with code 2 and `--model-file: a file in a folder disjoint from the data folder expected, got FILE`, or the same with `secrets folder`.
 
 The script that runs opencode:
 
@@ -979,7 +979,8 @@ serve options:
                          SIMPLEX_MCP_INFERENCE_KEY; mode requests only
   --abort-file FILE      show /abort in status messages and count it in FILE
                          for the script that runs the agent; FILE in a folder
-                         disjoint from the data folder; mode requests only
+                         disjoint from the data and secrets folders; mode
+                         requests only
   --audio URL,STT,TTS[,VOICE]
                          transcribe voice messages and send voice replies with
                          the OpenAI-compatible audio API at URL: speech-to-text
@@ -991,7 +992,7 @@ serve options:
                          the first is the default; requires --model-file
   --model-file FILE      file with the selected PROVIDER/MODEL for the script
                          that runs opencode; in a folder disjoint from the
-                         data folder
+                         data and secrets folders
 
 register options:
   --scope SCOPE          user (default) or local

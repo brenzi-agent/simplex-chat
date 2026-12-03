@@ -52,7 +52,8 @@ serve options:
                          SIMPLEX_MCP_INFERENCE_KEY; mode requests only
   --abort-file FILE      show /abort in status messages and count it in FILE
                          for the script that runs the agent; FILE in a folder
-                         disjoint from the data folder; mode requests only
+                         disjoint from the data and secrets folders; mode
+                         requests only
   --audio URL,STT,TTS[,VOICE]
                          transcribe voice messages and send voice replies with
                          the OpenAI-compatible audio API at URL: speech-to-text
@@ -64,7 +65,7 @@ serve options:
                          the first is the default; requires --model-file
   --model-file FILE      file with the selected PROVIDER/MODEL for the script
                          that runs opencode; in a folder disjoint from the
-                         data folder
+                         data and secrets folders
 
 register options:
   --scope SCOPE          user (default) or local
@@ -174,11 +175,14 @@ function serveOptions(name: string, options: OptionReader, home: string): ServeO
   }
   if (serve.abortFile !== undefined && serve.approve === "host") throw usageError("--abort-file: status messages are shown only in mode requests.")
   const within = (folder: string, path: string): boolean => join(path, sep).startsWith(join(folder, sep))
-  if (serve.abortFile !== undefined && (within(serve.data, serve.abortFile) || within(dirname(serve.abortFile), serve.data))) throw usageError(`--abort-file: a file in a folder disjoint from the data folder expected, got ${serve.abortFile}`)
   if (serve.secrets !== undefined && (within(serve.data, serve.secrets) || within(serve.secrets, serve.data))) throw usageError(`--secrets-folder: a folder disjoint from the data folder expected, got ${serve.secrets}`)
   if (models !== undefined && modelFile !== undefined) serve.model = {models, file: modelFile}
   else if (models !== undefined || modelFile !== undefined) throw usageError("--models and --model-file: both expected.")
-  if (modelFile !== undefined && (within(serve.data, modelFile) || within(dirname(modelFile), serve.data))) throw usageError(`--model-file: a file in a folder disjoint from the data folder expected, got ${modelFile}`)
+  for (const [option, file] of [["--abort-file", serve.abortFile], ["--model-file", modelFile]]) {
+    for (const [name, folder] of [["data", serve.data], ["secrets", serve.secrets]]) {
+      if (file !== undefined && folder !== undefined && (within(folder, file) || within(dirname(file), folder))) throw usageError(`${option}: a file in a folder disjoint from the ${name} folder expected, got ${file}`)
+    }
+  }
   return serve
 }
 
