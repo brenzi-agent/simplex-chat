@@ -183,6 +183,7 @@ function serveOptions(name: string, options: OptionReader, home: string): ServeO
       if (file !== undefined && folder !== undefined && (within(folder, file) || within(dirname(file), folder))) throw usageError(`${option}: a file in a folder disjoint from the ${name} folder expected, got ${file}`)
     }
   }
+  if (serve.abortFile !== undefined && serve.abortFile === modelFile) throw usageError(`--abort-file and --model-file: two files expected, got ${modelFile} for both`)
   return serve
 }
 

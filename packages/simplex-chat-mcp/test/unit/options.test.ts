@@ -170,13 +170,14 @@ describe("serve options", () => {
     expect(usage(["serve", "agent", "--approve", "host", "--abort-file", "/tmp/ab/count"])).toBe("--abort-file: status messages are shown only in mode requests.")
   })
 
-  it("refuses an abort file and a model file in a folder not disjoint from the secrets folder", () => {
+  it("refuses an abort file and a model file in a folder not disjoint from the secrets folder, and one file for both", () => {
     const models = ["--models", "glm=lyceum/glm-5.3"]
     for (const file of ["/run/agent-secrets/ABORT", "/run/agent-secrets/abort/count", "/run/count"]) {
       expect(usage(["serve", "agent", "--secrets-folder", "/run/agent-secrets", "--abort-file", file])).toBe(`--abort-file: a file in a folder disjoint from the secrets folder expected, got ${file}`)
       expect(usage(["serve", "agent", "--secrets-folder", "/run/agent-secrets", ...models, "--model-file", file])).toBe(`--model-file: a file in a folder disjoint from the secrets folder expected, got ${file}`)
     }
     expect(parseCommand(["serve", "agent", "--secrets-folder", "/run/agent-secrets", "--abort-file", "/run/agent-model/abort", ...models, "--model-file", "/run/agent-model/model"], home)).toMatchObject({options: {abortFile: "/run/agent-model/abort", model: {file: "/run/agent-model/model"}}})
+    expect(usage(["serve", "agent", "--abort-file", "/run/agent-model/x", ...models, "--model-file", "/run/agent-model/x"])).toBe("--abort-file and --model-file: two files expected, got /run/agent-model/x for both")
   })
 
   it("takes --owners with and without a list", () => {
