@@ -900,11 +900,11 @@ NAME: 1 to 32 characters of `[a-z0-9]` and single hyphens, starting with a lette
 | `--port` | number | 5226 | integer 1 to 65535 | [`serveOptions`](../src/cli.ts) |
 | `--qr-code` | `small` or `large` | `small` | | [`serveOptions`](../src/cli.ts) |
 | `--inference` | URL | absent | an `http` or `https` URL without user name and password; kept as its origin and path, trailing slashes removed; refused with `--approve host` | [`serveOptions`, `inferenceUrl`](../src/cli.ts) |
-| `--abort-file` | file | absent | resolved to an absolute path; refused with `--approve host`; refused when FILE is under the data folder, or the data folder is FILE's folder or under it, compared by the prefixes `join(PATH, sep)` without following symbolic links | [`serveOptions`](../src/cli.ts) |
+| `--abort-file` | file | absent | resolved to an absolute path; refused with `--approve host`; refused when FILE is under the data folder or the secrets folder, or one of them is FILE's folder or under it, compared by the prefixes `join(PATH, sep)` without following symbolic links | [`serveOptions`](../src/cli.ts) |
 | `--audio` | `URL,STT,TTS` or `URL,STT,TTS,VOICE` | absent | 3 or 4 non-empty parts; URL `http:` or `https:`, without a user name or password; its trailing slashes removed | [`serveOptions`, `audioOptions`, `isHttpUrl`](../src/cli.ts) |
 | `--secrets-folder` | folder | absent | resolved to an absolute path; refused when it is the data folder, inside it, or contains it, compared as resolved paths; created at start with mode 0700 when missing; absent: the secret commands are off | [`serveOptions`](../src/cli.ts), [`startAgent`](../src/serve.ts), the constructor of [`Secrets`](../src/files.ts) |
 | `--models` | `NAME=PROVIDER/MODEL,...` | absent | split at each comma; each item matches `^([a-z][a-z0-9-]{0,15})=([A-Za-z0-9][\w.-]{0,31}/[\w.:/+@-]{1,64})$`; names unique, PROVIDER/MODEL values unique; the first item is the default; only with `--model-file` | [`serveOptions`, `modelList`](../src/cli.ts) |
-| `--model-file` | file | absent | resolved to an absolute path; only with `--models`; its folder is not the data folder, not inside it, and does not contain it | [`serveOptions`](../src/cli.ts) |
+| `--model-file` | file | absent | resolved to an absolute path; only with `--models`; its folder is neither the data folder nor the secrets folder, inside neither, and contains neither; not the file of `--abort-file` | [`serveOptions`](../src/cli.ts) |
 
 With `--inference`, `SIMPLEX_MCP_INFERENCE_KEY` is read before the data folder is prepared. A set key is accepted with 1 or more visible ASCII characters (0x21 to 0x7e) only, and it is sent as `Authorization: Bearer KEY` to URL only; the proxies of `/running` are polled without it ([`startServer`, `inferenceKey`](../src/serve.ts), [`sample`, `get`](../src/inference.ts)). The polls are described in [Architecture 2.15](architecture.md#215-inferencets).
 
@@ -973,6 +973,7 @@ Status hooks, written after `claude mcp add-json` succeeds ([`register`, `status
 | 2 | `--models and --model-file: both expected.` | [`serveOptions`](../src/cli.ts) |
 | 2 | `--abort-file: a file in a folder disjoint from the FOLDER folder expected, got FILE`, FOLDER `data`, then `secrets` with `--secrets-folder` | [`serveOptions`](../src/cli.ts) |
 | 2 | `--model-file: a file in a folder disjoint from the FOLDER folder expected, got FILE`, FOLDER `data`, then `secrets` with `--secrets-folder` | [`serveOptions`](../src/cli.ts) |
+| 2 | `--abort-file and --model-file: two files expected, got FILE for both` | [`serveOptions`](../src/cli.ts) |
 | 2 | `SIMPLEX_MCP_INFERENCE_KEY: visible ASCII characters expected.`, with `--inference`, for a set key, empty or with a character outside 0x21 to 0x7e, before the data folder is prepared | [`startServer`, `inferenceKey`](../src/serve.ts) |
 | 2 | `--owners: member ENTRY is not in the agent control chat. Start with --reset-owners --owners, or use the IDs of current members.` | [`Control.startListed`](../src/control.ts) |
 | 1 | `Another server uses DATA (PID N). If no server runs, remove DATA/lock.` | [`acquireLock`, `lockedError`](../src/files.ts) |

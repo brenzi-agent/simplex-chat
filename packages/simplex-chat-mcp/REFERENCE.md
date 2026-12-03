@@ -625,7 +625,7 @@ Approve the connection in "My Agent", and accept the request in the app if it as
 
 Once you tap `all`, the agent shows what it does in a live message in that chat, for example `◐ thinking · 0:12`, and deletes that message when its answer is sent; in a group, every member sees it. The agent posts the status message as soon as it receives your prompt, as `◐ received, waiting for the agent · 0:00`, so you see at once that it runs. With the status hooks, the agent also shows Claude Code's work there, for example running a command, reading or editing a file, searching, running a subagent, or waiting for your permission in Claude Code. To have the status message removed rather than marked deleted, set "Delete for everyone" to "always" in the agent contact's preferences, or turn it on in the group's preferences. Keep that chat in your active chat profile: in other profiles, the Android and desktop apps notify of every update. With a local model behind llama-swap, start the agent with `--inference http://127.0.0.1:8080`: the agent then shows the model loading and its tokens per second.
 
-When a script runs your agent, for example in an unattended loop, start the agent with `--abort-file FILE`: `/abort` is then shown in the status message, as in `◐ thinking · 0:12 · /abort`. When anyone in that chat sends `/abort`, the agent never receives it, 1 is added to the count in FILE, and every status message of the agent is ended with `◼ aborted`; your script stops and restarts the agent at each change of the count. In a group, every member can send it. FILE, its folder and the script are described in [/abort](#abort).
+When a script runs your agent, for example in an unattended loop, start the agent with `--abort-file FILE`: `/abort` is then shown in the status message, as in `◐ thinking · 0:12 · /abort`. When anyone in that chat sends `/abort`, the agent never receives it as a new message, 1 is added to the count in FILE, and every status message of the agent is ended with `◼ aborted`; your script stops and restarts the agent at each change of the count. In a group, every member can send it. FILE, its folder and the script are described in [/abort](#abort).
 
 In a new Claude Code session, give the same prompt again. The agent can recall the conversation: `receive` with `history` returns up to 50 earlier messages of that chat, its own answers included.
 
@@ -907,7 +907,7 @@ The file of `--model-file`, FILE:
 
 - FILE contains the selected PROVIDER/MODEL and a newline, with mode 0644. The server writes `FILE.part` and renames it to FILE.
 - The server writes FILE at each switch, and at a start when FILE is missing or its first line is no PROVIDER/MODEL of `--models`. Otherwise FILE and its model are kept at a start.
-- FILE's folder must exist and be writable by the server. It must be outside the data folder and the secrets folder and must contain neither; otherwise the server exits with code 2 and `--model-file: a file in a folder disjoint from the data folder expected, got FILE`, or the same with `secrets folder`.
+- FILE's folder must exist and be writable by the server. It must be outside the data folder and the secrets folder and must contain neither; otherwise the server exits with code 2 and `--model-file: a file in a folder disjoint from the data folder expected, got FILE`, or the same with `secrets folder`. FILE and the file of `--abort-file` may share a folder, but must differ.
 
 The script that runs opencode:
 
