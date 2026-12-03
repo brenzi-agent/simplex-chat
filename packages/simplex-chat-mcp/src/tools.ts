@@ -1779,7 +1779,8 @@ export class AgentTools {
       const fresh = (): T.AChatItem[] => arrived.items.filter(({chatItem}) => this.isFinal(chatItem))
       const nothingNew = (): boolean => fresh().length === 0 && (this.agent.schedules?.pending(chat) ?? 0) === 0
       if (nothingNew() && wait > 0) {
-        if (!arrived.items.some(({chatItem}) => !isLive(chatItem))) this.statuses.end(chat)
+        const transcribing = arrived.items.some(({chatItem}) => !isLive(chatItem) && !this.isFinal(chatItem))
+        if (!transcribing) this.statuses.end(chat)
         else if (this.showsStatus(chat, chatInfo)) this.statuses.queue(chat)
         const deadline = Date.now() + wait * 1000
         const stopProgress = reportProgress(call, () => `No new messages in ${chat}; waiting until ${utcMinutes(deadline)}.`)
