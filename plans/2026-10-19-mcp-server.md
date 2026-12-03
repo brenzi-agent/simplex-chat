@@ -800,7 +800,7 @@ failure    stderr "restart notice: <error>"; the server continues the start
 
 ## What the owner sees: the status message
 
-When `receive` returns messages of a chat approved with `/approve CHAT all`, the server posts a live message in that chat and edits it while the agent works: the status message. The server also posts it at once at each message received in such a chat while the chat has none, a live message when its sender completes it, as a waiting status, with the label `received, waiting for the agent` until a `receive` or a `send` returns messages of the chat. It is deleted for everyone after the agent's answer is sent. Every member of a group or business chat sees it.
+When `receive` returns messages or due scheduled prompts of a chat approved with `/approve CHAT all`, the server posts a live message in that chat and edits it while the agent works: the status message. The server also posts it at once at each message received in such a chat while the chat has none, a live message when its sender completes it, as a waiting status, with the label `received, waiting for the agent` until a `receive` or a `send` returns messages of the chat. It is deleted for everyone after the agent's answer is sent. Every member of a group or business chat sees it.
 
 ```
 chat                                                          status message
@@ -863,7 +863,7 @@ otherwise                                                          thinking
 ```
 
 - The first line is `◐ thinking · 0:00`, or `◐ received, waiting for the agent · 0:00` for a waiting status. The label is read again for renders 2 to 49, except for a waiting status; a note is rendered with the last label.
-- A waiting status is taken when a `receive` or a `send` returns messages of its chat: its label is set to `thinking`, and it is rendered at once while 0 < renders < 59; a waiting status taken before its first render is posted with `thinking`.
+- A waiting status is taken when a `receive` returns messages or due scheduled prompts of its chat, or a `send` returns messages of it: its label is set to `thinking`, and it is rendered at once while 0 < renders < 59; a waiting status taken before its first render is posted with `thinking`.
 - `` with `MODEL` ``: all processing slots belong to one model of llama-swap. Model IDs outside `^[\w.:/+@-]{1,64}$` are dropped.
 - `, N tokens read` is shown when N is above 0. `, N tokens/s`, rounded, is shown when the same slot and task were read in the previous poll, processing with tokens already decoded, and more tokens were decoded since then.
 - The Claude Code rows are read from the activity of the agent's sessions, reported by the status hooks (section Claude Code activity); the same rows are shown in every status message of the process.
