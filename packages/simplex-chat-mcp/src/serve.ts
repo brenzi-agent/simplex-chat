@@ -5,11 +5,13 @@ import {McpServer, McpServerFactory} from "@modelcontextprotocol/server"
 import {T} from "@simplex-chat/types"
 import {api} from "simplex-chat"
 import {Action, Actions, Mode} from "./actions"
+import {Activity} from "./activity"
 import {AudioOptions} from "./audio"
 import {Control, controlDataOf, createControlChat, findControlGroup, hasOutcomeCard, isControlEvent, resetControlChat} from "./control"
 import {bufferEvents, prepareCore, updatedUser} from "./core"
-import {ModelOptions, ModelSelection, Secrets, acquireLock, createDataFolder, modelAtStart, releaseLock, serverToken, writeHeadersFile, writeServerFile} from "./files"
+import {ModelOptions, ModelSelection, Secrets, abortCounter, acquireLock, createDataFolder, modelAtStart, releaseLock, serverToken, writeHeadersFile, writeServerFile} from "./files"
 import {startHttp, stopHttp} from "./http"
+import {inferencePoller} from "./inference"
 import {ExitError, log, logError, shellPath} from "./log"
 import {ChatItemsWatch} from "./messages"
 import {Schedules} from "./schedule"
@@ -41,6 +43,8 @@ export interface ServeOptions {
   port: number
   qrCode: QrCodeSize
   stopWait: number
+  inference?: string
+  abortFile?: string
   audio?: AudioOptions
   secrets?: string
   model?: ModelOptions
@@ -77,20 +81,23 @@ export async function serve(options: ServeOptions): Promise<void> {
 // spec: spec/architecture.md#serve-startserver
 export async function startServer(options: ServeOptions): Promise<RunningServer> {
   const {name, data, audio} = options
+  const inference = options.inference === undefined ? undefined : inferencePoller({url: options.inference, key: inferenceKey()})
   createDataFolder(data)
   acquireLock(data)
   try {
     const token = serverToken(data, options.newToken)
     writeHeadersFile(data, token)
+    const abort = options.abortFile === undefined ? undefined : abortCounter(options.abortFile)
     const model = options.model === undefined ? undefined : modelAtStart(options.model)
     const chat = await api.ChatApi.init({type: "sqlite", filePrefix: join(data, "simplex")})
     log(`SimpleX MCP server ${fullVersion}, agent "${name}"`)
     log(`Data folder: ${data}`)
     log(`Approval mode: ${options.approve}`)
+    if (options.inference !== undefined) log(`Inference endpoint: ${options.inference}`)
     if (audio !== undefined) log(`Audio: ${audio.url}, speech-to-text ${audio.stt}, text-to-speech ${audio.tts}${audio.voice === undefined ? "" : `, voice ${audio.voice}`}`)
     if (model !== undefined) log(`Model: ${model.selected.name} (${model.selected.model}), in ${model.file}`)
     try {
-      return await startAgent(chat, options, token, model)
+      return await startAgent(chat, options, token, inference, abort, model)
     } catch (error) {
       await chat.close().catch(() => undefined)
       throw error
@@ -102,7 +109,7 @@ export async function startServer(options: ServeOptions): Promise<RunningServer>
 }
 
 // spec: spec/architecture.md#serve-startagent
-async function startAgent(chat: api.ChatApi, options: ServeOptions, token: string, model: ModelSelection | undefined): Promise<RunningServer> {
+async function startAgent(chat: api.ChatApi, options: ServeOptions, token: string, inference: ReturnType<typeof inferencePoller> | undefined, abort: ReturnType<typeof abortCounter> | undefined, model: ModelSelection | undefined): Promise<RunningServer> {
   const {name, data, port, approve, expireHours} = options
   const secrets = options.secrets === undefined ? undefined : new Secrets(options.secrets, join(data, "secrets.json"))
   const created = (await chat.apiGetActiveUser()) ?? (await chat.apiCreateActiveUser({displayName: options.displayName ?? name, fullName: "", peerType: T.ChatPeerType.Agent}))
@@ -120,17 +127,19 @@ async function startAgent(chat: api.ChatApi, options: ServeOptions, token: strin
     perform: (action, signal) => tools.perform(action, signal),
   })
   const watch = new ChatItemsWatch()
+  const activity = new Activity(name, () => tools.statuses.turnsEnded())
   const schedules = new Schedules(memberId => control.isCurrentApprover(memberId))
-  const tools = new AgentTools({chat, user, actions, watch, controlChat: () => control.chatRef, standingApprover: (chatInfo, standing) => control.standingApprover(chatInfo, standing), refusedFile: (path, chatInfo, chat) => control.refusedFile(path, chatInfo, chat), data, schedules, audio: options.audio, secrets}, approve)
+  const tools = new AgentTools({chat, user, actions, watch, controlChat: () => control.chatRef, standingApprover: (chatInfo, standing) => control.standingApprover(chatInfo, standing), refusedFile: (path, chatInfo, chat) => control.refusedFile(path, chatInfo, chat), data, inference, activity, abort, schedules, audio: options.audio, secrets}, approve)
   const control: Control = new Control(chat, group, {displayName, owners: options.owners, registerHint: registerHint(options), qrCode: options.qrCode, secrets, model}, actions, tools, schedules)
   await control.load()
+  await tools.deleteLeftoverStatuses().catch(error => logError("status messages", error))
   const factory = (): McpServer => {
     const mcp = new McpServer({name: "simplex-mcp", version}, {instructions: instructions(displayName)})
     tools.register(mcp)
     return mcp
   }
   let started = false
-  const server = await listen(port, token, factory, () => started)
+  const server = await listen(port, token, factory, () => started, event => activity.record(event))
   writeServerFile(data, {name, port, expireHours})
   try {
     await control.start()
@@ -170,7 +179,8 @@ async function startAgent(chat: api.ChatApi, options: ServeOptions, token: strin
       await stopHttp(server)
       const cancelled = await cancelling
       if (cancelled.length > 0) log(`Cancelled ${cancelled.length} action${cancelled.length === 1 ? "" : "s"}.`)
-      await waitForCancelledCards(actions.lost ? [] : cancelled, options.stopWait, endWait)
+      const deletions = await tools.statuses.stop()
+      await waitForStopMessages(actions.lost ? [] : cancelled, options.stopWait, endWait, deletions)
       await chat.close()
       releaseLock(data)
       log("Stopped.")
@@ -188,11 +198,13 @@ export function versionWithCommit(commitFile: string): string {
   return existsSync(commitFile) ? `${version} (${readFileSync(commitFile, "utf8").trim()})` : version
 }
 
-// spec: spec/architecture.md#serve-waitforcancelledcards
-export async function waitForCancelledCards(stopped: Action[], seconds: number, endWait: AbortSignal): Promise<void> {
+// spec: spec/architecture.md#serve-waitforstopmessages
+export async function waitForStopMessages(stopped: Action[], seconds: number, endWait: AbortSignal, deletions = 0): Promise<void> {
   const cards = stopped.filter(hasOutcomeCard).length
-  if (cards === 0 || seconds === 0) return
-  log(`Stopping: sending ${cards} cancelled card${cards === 1 ? "" : "s"}, up to ${seconds} s. Ctrl-C to stop now.`)
+  if (cards + deletions === 0 || seconds === 0) return
+  const cardsText = cards === 0 ? [] : [`${cards} cancelled card${cards === 1 ? "" : "s"}`]
+  const deletionsText = deletions === 0 ? [] : [`${deletions} status deletion${deletions === 1 ? "" : "s"}`]
+  log(`Stopping: sending ${[...cardsText, ...deletionsText].join(" and ")}, up to ${seconds} s. Ctrl-C to stop now.`)
   await new Promise<void>(resolve => {
     const end = (): void => {
       clearTimeout(timer)
@@ -205,6 +217,13 @@ export async function waitForCancelledCards(stopped: Action[], seconds: number, 
   })
 }
 
+// spec: spec/architecture.md#serve-inferencekey
+function inferenceKey(): string | undefined {
+  const key = process.env.SIMPLEX_MCP_INFERENCE_KEY
+  if (key !== undefined && !/^[\x21-\x7e]+$/.test(key)) throw new ExitError("SIMPLEX_MCP_INFERENCE_KEY: visible ASCII characters expected.", 2)
+  return key
+}
+
 // spec: spec/architecture.md#serve-controlgroup
 async function controlGroup(chat: api.ChatApi, userId: number, displayName: string, resetOwners: boolean): Promise<T.GroupInfo> {
   const group = await findControlGroup(chat, userId)
@@ -214,9 +233,9 @@ async function controlGroup(chat: api.ChatApi, userId: number, displayName: stri
 }
 
 // spec: spec/architecture.md#serve-listen
-async function listen(port: number, token: string, factory: McpServerFactory, ready: () => boolean): Promise<Server> {
+async function listen(port: number, token: string, factory: McpServerFactory, ready: () => boolean, hook: (event: unknown) => void): Promise<Server> {
   try {
-    return await startHttp({port, token, factory, ready})
+    return await startHttp({port, token, factory, ready, hook})
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") throw new ExitError(`Port ${port} is in use. Start with --port N.`, 1)
     throw error

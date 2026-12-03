@@ -24,11 +24,17 @@ The SimpleX core (libsimplex, release `core-7.1.3.0`) runs inside the same Node.
 
 A tool call is held open by the server until the owner decides and, for `connect` and `send`, until the replies arrive, and for `download`, until the file is received or `wait` passes. A repeated call with the same arguments is attached to the same action, so a call that the host ends early is resumed.
 
+When `receive` returns messages, the server starts a status message in the chat: one live message, edited while the agent works and deleted after the agent's next message there is sent. The server also posts a status message at each message received in such a chat while it has none, a live message when its sender completes it, with the label `received, waiting for the agent` until a `receive` or a `send` returns messages of that chat. Status messages are shown in chats with people, groups and business chats that have a standing approval of messages, in mode `requests`. With `live: true` on `send`, the text is shown at once under the status line, and the result is status `live`, without an action; each such note is printed in the terminal. With `--inference URL`, the server polls llama-swap or llama-server at URL, and the model loading, the prompt tokens read and the tokens per second are shown in the status line.
+
+With `--abort-file FILE`, the status line ends with ` · /abort`. At a message `/abort` from anyone in a chat whose status message is shown, the message is kept from the agent, 1 is added to the count in FILE, and every status message is ended with `◼ aborted`; the script that runs the agent reads FILE and restarts the agent at each change of the count.
+
+`register` also adds status hooks to the Claude Code settings file of its scope. Claude Code then runs curl at each hook event, and curl posts the event to `/hook` of the server with the token. For the sessions that called a tool of this server, the Claude Code tool, permission prompt, subagent or compaction in progress is shown in the status line. At the end of a turn after which none of these sessions runs a turn, while no call runs, the status messages are deleted, except those of messages not yet taken.
+
 An owner can also schedule prompts for a chat with `/schedule CHAT CRON PROMPT` in the agent control chat. At each minute that the cron expression matches in the server's local time, the prompt becomes due; it is returned by the next `receive` of that chat in the field `scheduled`, and a waiting `receive` of that chat ends at once. A schedule applies only while its author is an approver.
 
 From the next version, at each start, after the owner setup and unless the control chat is lost, the server posts `SimpleX MCP server VERSION (COMMIT) started.` in the agent control chat only. COMMIT is the commit of the build, from `dist/commit.txt` of the package; without the file, ` (COMMIT)` is left out.
 
-The server keeps actions, downloads and due scheduled prompts in memory, and they are lost when the process exits. The action counter, the standing approvals and the schedules are stored as custom data in the chat database. The token, the headers file for the host, the server record and the lock are files in the data folder; downloaded files are in its `files` folder, one folder per chat, with the transcripts of voice files beside them. The selected model is stored only in the file of `--model-file`, outside the data folder.
+The server keeps actions, downloads and due scheduled prompts in memory, and they are lost when the process exits. The action counter, the standing approvals and the schedules are stored as custom data in the chat database. The token, the headers files for the host and its hooks, the server record and the lock are files in the data folder; downloaded files are in its `files` folder, one folder per chat, with the transcripts of voice files beside them. The selected model is stored only in the file of `--model-file`, outside the data folder.
 
 With `--secrets-folder`, an approver sets a secret with `/secret NAME VALUE` in the control chat: the server deletes the message for all members and writes the value to a file of the secrets folder. `list` returns the folder and the names, and the agent uses a value in shell commands by its path. With the package's opencode plugin, the values are replaced in the requests that opencode sends to the model.
 
@@ -159,6 +165,19 @@ graph TD
   tools -.-> schedule
   tools --> audio
   tools -.-> files
+  tools --> status["status.ts"]
+  tools -.-> inference["inference.ts"]
+  serve --> inference
+  serve --> activity["activity.ts"]
+  tools -.-> activity
+  status --> actions
+  status --> messages
+  status --> log
+  status -.-> tools
+  status -.-> inference
+  status -.-> activity
+  activity --> inference
+  inference --> log
   actions --> messages
   actions --> log
   actions -.-> tools
@@ -184,6 +203,7 @@ graph TD
   hub --> sc
   mainGroup --> sc
   user --> sc
+  status --> sc
   messages -.-> sc
   log --> sc
   tools --> mcps["@modelcontextprotocol/server"]
@@ -199,16 +219,19 @@ graph TD
 |---|---|
 | [`cli.ts`](../src/cli.ts) | `simplex-mcp` entry point: commands, options, exit codes |
 | [`serve.ts`](../src/serve.ts) | `serve`: start sequence, event dispatch, stop sequence |
-| [`http.ts`](../src/http.ts) | `serve`: HTTP listener, token check, `/mcp` route, SDK handler |
-| [`register.ts`](../src/register.ts) | `register` command: Claude Code entry of a `serve` agent |
-| [`tools.ts`](../src/tools.ts) | tool schemas, descriptions, handlers, connect plans, perform steps, downloads, files to send, chat owners |
+| [`http.ts`](../src/http.ts) | `serve`: HTTP listener, token check, `/mcp` route, SDK handler, `/hook` route |
+| [`register.ts`](../src/register.ts) | `register` command: Claude Code entry of a `serve` agent, status hooks |
+| [`tools.ts`](../src/tools.ts) | tool schemas, descriptions, handlers, connect plans, perform steps, downloads, files to send, chat owners, status message refusals, `/abort` |
+| [`status.ts`](../src/status.ts) | status messages: start, ticks, labels, notes, deletion, the end at an `/abort`, leftovers, running calls |
+| [`inference.ts`](../src/inference.ts) | inference endpoint poller: model states, prompt tokens, tokens per second |
+| [`activity.ts`](../src/activity.ts) | Claude Code activity from hook events: agent sessions, running tools, subagents, permission prompts, compaction |
 | [`actions.ts`](../src/actions.ts) | action records, state machine, expiry timers, per-session limits, stop |
 | [`control.ts`](../src/control.ts) | agent control chat and session groups: link, owners, owner commands, cards, counter, schedule storage, restart notice |
 | [`schedule.ts`](../src/schedule.ts) | scheduled prompts: cron check and matching, minute timer, due prompts per chat |
 | [`messages.ts`](../src/messages.ts) | message items and their files, item watch, waits, unread and history paging, display names, durations |
 | [`audio.ts`](../src/audio.ts) | speech-to-text and text-to-speech requests, the queue of transcriptions, transcript files |
 | [`core.ts`](../src/core.ts) | one SimpleX core: init, user, network config, temp folder, event buffer, profile update |
-| [`files.ts`](../src/files.ts) | data folders, lock, token, `headers.json`, `server.json`, session folders, socket path, service log, the secrets folder and `secrets.json`, the model file |
+| [`files.ts`](../src/files.ts) | data folders, lock, token, `headers.json`, `hook-headers`, `server.json`, session folders, socket path, service log, the abort count of `--abort-file`, the secrets folder and `secrets.json`, the model file |
 | [`log.ts`](../src/log.ts) | log lines, error texts, shell quoting |
 | [`qr.ts`](../src/qr.ts) | QR code text: `small` and `large` for terminals, `plain` for the hook message |
 | [`version.ts`](../src/version.ts) | package version from `package.json` |
@@ -245,7 +268,7 @@ Claude Code uses these files of the plugin, described in [API 4.8](api.md#48-plu
 |---|---|
 | [Architecture](architecture.md) | system diagram, modules and types, state, process lifecycle, approval model, security boundaries, limits. Section 8 covers the plugin. |
 | [Flows](flows.md) | sequence diagrams of the main flows with source locations. Flows 17-39 cover the plugin. |
-| [API](api.md) | the seven tools, the control chat commands, replies and cards, the CLI. Section 4 covers the plugin's tools, groups, channel, socket protocol, commands and files. |
+| [API](api.md) | the seven tools, the status message, the control chat commands, replies and cards, the CLI, the hook endpoint. Section 4 covers the plugin's tools, groups, channel, socket protocol, commands and files. |
 
 ---
 
@@ -258,16 +281,21 @@ Claude Code uses these files of the plugin, described in [API 4.8](api.md#48-plu
 | Server start | [`src/serve.ts`](../src/serve.ts) | `startServer` |
 | Agent wiring and event dispatch | [`src/serve.ts`](../src/serve.ts) | `startAgent` |
 | HTTP listener | [`src/http.ts`](../src/http.ts) | `startHttp` |
+| Hook endpoint | [`src/http.ts`](../src/http.ts) | `receiveHook` |
 | Tool registration | [`src/tools.ts`](../src/tools.ts) | `registerTools` |
 | Downloads | [`src/tools.ts`](../src/tools.ts) | `AgentTools.downloadFile` |
 | Voice messages at arrival | [`src/tools.ts`](../src/tools.ts) | `AgentTools.transcribeOnArrival` |
 | Audio API | [`src/audio.ts`](../src/audio.ts) | `transcript`, `speech` |
+| Status messages | [`src/status.ts`](../src/status.ts) | `Statuses` |
+| Inference endpoint | [`src/inference.ts`](../src/inference.ts) | `inferencePoller` |
+| Claude Code activity | [`src/activity.ts`](../src/activity.ts) | `Activity` |
 | Action store | [`src/actions.ts`](../src/actions.ts) | `Actions` |
 | Agent control chat and session groups | [`src/control.ts`](../src/control.ts) | `Control` |
 | Card text | [`src/control.ts`](../src/control.ts) | `cardText` |
 | Scheduled prompts | [`src/schedule.ts`](../src/schedule.ts) | `Schedules` |
 | Item watch | [`src/messages.ts`](../src/messages.ts) | `ChatItemsWatch` |
 | Claude Code entry of `serve` | [`src/register.ts`](../src/register.ts) | `register` |
+| Status hooks | [`src/register.ts`](../src/register.ts) | `statusHooks` |
 | Data folder files | [`src/files.ts`](../src/files.ts) | `createDataFolder`, `acquireLock` |
 | Secrets folder | [`src/files.ts`](../src/files.ts) | `Secrets` |
 | opencode plugin | [`opencode/simplex-secrets.ts`](../opencode/simplex-secrets.ts) | default export |
@@ -286,6 +314,7 @@ Claude Code uses these files of the plugin, described in [API 4.8](api.md#48-plu
 | Status line command | [`src/status-line.ts`](../src/status-line.ts) | `runStatusLine` |
 | `link`, `reset-owners` | [`src/owner.ts`](../src/owner.ts) | `showLink`, `resetOwners` |
 | SimpleX core | [`src/core.ts`](../src/core.ts) | `openCore` |
+| Abort count | [`src/files.ts`](../src/files.ts) | `abortCounter` |
 | Package manifest | [`package.json`](../package.json) | `bin.simplex-mcp` |
 
 ---
