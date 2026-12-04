@@ -17,6 +17,7 @@ module StoreService.Web.Names.Orders
     nameInvoiceHandler,
     Invoicing (..),
     invoiceWaiting,
+    nameProvider,
     legacyCodeOrderHandler,
     codeOrderHandler,
     orderChecked,
@@ -251,7 +252,7 @@ data InvoicedOrder = InvoicedOrder
 
 -- | The invoice is made at the provider first, then the order is written with its invoice row; an order not written has its invoice cancelled there.
 unservedOrder :: Text -> ServicePaymentMethod -> IO Answer
-unservedOrder what method = refusalAnswer NRProviderUnavailable <$ logNote (what <> " refused: no provider configured for " <> tshow method)
+unservedOrder what method = refusalAnswer NRProviderUnavailable <$ logNote (what <> " refused: no provider takes " <> tshow method <> " for names")
 
 nameProvider :: NamesConfig -> [Provider] -> ServicePaymentMethod -> Maybe Provider
 nameProvider NamesConfig {nCardPayments} providers = \case
@@ -310,7 +311,7 @@ invoiceWaiting OrdersEnv {oeStore, oeConfig, oeContracts, oePhases, oeNow, oeUna
         Left ORNameTaken -> close ICCancelled
         Left _ -> pure INKept
         Right () -> case nameProvider oeConfig providers method of
-          Nothing -> INKept <$ logNote (what <> " kept: no provider configured for " <> tshow method)
+          Nothing -> INKept <$ logNote (what <> " kept: no provider takes " <> tshow method <> " for names")
           Just provider ->
             takeToken http (invoicesLimit method) "" >>= \case
               Just seconds -> pure $ INLimited seconds

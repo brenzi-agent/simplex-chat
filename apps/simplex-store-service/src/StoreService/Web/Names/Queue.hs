@@ -12,8 +12,9 @@ import Control.Logger.Simple (logError)
 import Control.Monad (forever)
 import Data.Functor ((<&>))
 import qualified Data.Map.Strict as M
-import Data.Maybe (isNothing)
+import Data.Maybe (isJust, isNothing)
 import Data.Time.Clock (addUTCTime)
+import Simplex.Chat.PaymentService.Types (CardProvider (CPStripe), ServicePaymentMethod (SPMCard))
 import Simplex.Messaging.Agent.Store.Common (withTransaction)
 import Simplex.Messaging.Util (catchOwn', tshow)
 import StoreService.Config (NamesConfig (..), SaleConfig (..), ServiceConfig)
@@ -24,7 +25,7 @@ import StoreService.Names.Store (NamePhase (..), NameRegistrationOrder (..), Ord
 import StoreService.Names.Turns (withRegistrationTurn)
 import StoreService.Providers (Provider)
 import StoreService.Web.Http (HttpEnv)
-import StoreService.Web.Names.Orders (Invoicing (..), invoiceWaiting)
+import StoreService.Web.Names.Orders (Invoicing (..), invoiceWaiting, nameProvider)
 
 data QueueStep = QSDone Invoicing | QSGone
   deriving (Eq, Show)
@@ -53,7 +54,7 @@ runInvoiceQueue env http cfg providers sale =
       _ -> True
 
 queuePass :: OrdersEnv -> HttpEnv -> ServiceConfig -> [Provider] -> SaleConfig -> IO [QueueStep]
-queuePass env@OrdersEnv {oeStore, oeNow, oeConfig = NamesConfig {nSale}, oeSale = SaleState {ssKept, ssView}} http cfg providers sale@SaleConfig {scInvoicesAtOnce, scTestingTokens} = do
+queuePass env@OrdersEnv {oeStore, oeNow, oeConfig = namesCfg@NamesConfig {nSale}, oeSale = SaleState {ssKept, ssView}} http cfg providers sale@SaleConfig {scInvoicesAtOnce, scTestingTokens} = do
   now <- oeNow
   kept <- M.filter (> now) <$> readTVarIO ssKept
   let due = take scInvoicesAtOnce . filter (`M.notMember` kept)
@@ -62,13 +63,14 @@ queuePass env@OrdersEnv {oeStore, oeNow, oeConfig = NamesConfig {nSale}, oeSale 
     waiting <- phaseCount db PWaiting
     atomically $ writeTVar ssView $ Just (saleOn, waiting)
     if
-      | saleOpen sale (saleOn || isNothing nSale) now -> due <$> nextWaiting db (scInvoicesAtOnce + M.size kept)
+      | saleOpen sale (saleOn || isNothing nSale) now -> due <$> nextWaiting db withCard (scInvoicesAtOnce + M.size kept)
       | null scTestingTokens -> pure []
-      | otherwise -> due . map fst . filter (invoiceableTester sale . snd) <$> testersDue db now
+      | otherwise -> due . map fst . filter (invoiceableTester sale . snd) <$> testersDue db withCard now
   steps <- forConcurrently batch $ \rid -> queueStep env http cfg providers rid `catchOwn'` \e -> QSDone INKept <$ logError ("names queue: order " <> ridText rid <> " failed: " <> tshow e)
   atomically $ modifyTVar' ssKept $ \m -> foldr (keep now) (M.filter (> now) m) (zip batch steps)
   pure steps
   where
+    withCard = isJust $ nameProvider namesCfg providers (SPMCard CPStripe)
     keep now (rid, step) = case step of
       QSDone INKept -> M.insert rid (addUTCTime keptRetrySeconds now)
       QSDone (INLimited _) -> id

@@ -8,7 +8,7 @@ The service may have no Stripe approval for names by the presale, 11 December 20
 |---|---|
 | D1 | `[names] card_payments`, on by default, read at start. Off: names are not sold by card; badges are. |
 | D2 | Off: an order of a name by card and a waiting order's change to card answer `503 provider_unavailable`, the answer without `[stripe]`. |
-| D3 | Off: a card order waiting since before the switch is kept at its turn, without an invoice. |
+| D3 | Off: the queue passes over card orders waiting since before the switch, without invoices; their pages say that Card is unavailable. |
 | D4 | Card invoices made before the switch stay payable; webhooks, the poller and cancels reach Stripe. |
 | D5 | `GET /api/config` answers `names.cardPayments`: the setting on and `[stripe]` set. |
 | D6 | The page offers Card only while `names.cardPayments` is true, or absent. |
@@ -37,6 +37,7 @@ cardPayments :: Bool -- nCardPayments && isJust stripe
 | `nameInvoiceHandler`, a waiting order and a change of method | `providerFor` | `nameProvider` |
 | `createAtProvider`, an order invoiced at once | `providerFor` | `nameProvider` |
 | `invoiceWaiting`, the queue | `providerFor` | `nameProvider` |
+| `nextWaiting`, `testersDue`, the queue's selection | every waiting order | card orders only while `nameProvider` takes card |
 | badges' `createInvoiceHandler`, cancels, webhooks, the poller | `providerFor`, `providerNamed` | unchanged |
 
 Page, simplex.domains:
@@ -44,9 +45,9 @@ Page, simplex.domains:
 | Module | Change |
 |---|---|
 | `config.ts` | `NamesSite.cardPayments: boolean`, true when absent |
-| `screens/checkout.ts` | `offeredMethods(cardPayments)`, `offeredMethod(checkout, offered)` |
+| `screens/checkout.ts` | `offeredMethods(cardPayments)`, `offeredMethod(checkout, cardPayments)` |
 | `views/checkout.ts` | the checkout's method made an offered one as the page opens; the offered radios |
-| `views/order.ts` | `methodRadios` over the offered methods, on Check your order and on a waiting order's page |
+| `views/order.ts` | `methodRadios` over the offered methods, on Check your order and on a waiting order's page; a waiting card order's page says that Card is unavailable |
 | `dev/mock/service.ts` | `/control/card-payments {"on"}`: the config answer, and card orders refused `503 provider_unavailable` |
 
 ```mermaid
@@ -66,6 +67,7 @@ flowchart LR
 |---|---|
 | D1 | `card_payments` on, off, on when absent, another value refused |
 | D2 | a card order refused with no provider call and nothing written, a Bitcoin order invoiced; a waiting card order and a change to card refused |
-| D3 | a waiting card order kept, the next order invoiced |
+| D3 | two waiting card orders passed over, the order after them invoiced |
+| D1 | a badge sold by card with the setting off |
 | D5 | `/api/config` with the setting off, without `[stripe]`, and on with `[stripe]`; fixture `config-card-payments-off` |
 | D6, D7 | page unit tests of the offered methods and the checkout's method; a browser test with the mock's switch off |

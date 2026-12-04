@@ -166,7 +166,7 @@ import Data.Time.Clock (UTCTime)
 import Data.Word (Word64)
 import Simplex.Chat.Badges.Code (NameLength, nameLength, nameLengthInt)
 import Simplex.Chat.Badges.Types (BadgeCodePaymentStatus (..))
-import Simplex.Chat.PaymentService.Types (CryptoCurrency, CurrencyAmount (..), InvoiceId (..), InvoiceStatus (..), PaymentProvider, ServicePaymentMethod)
+import Simplex.Chat.PaymentService.Types (CardProvider (CPStripe), CryptoCurrency, CurrencyAmount (..), InvoiceId (..), InvoiceStatus (..), PaymentProvider, ServicePaymentMethod (SPMCard))
 import Simplex.Chat.Store.Shared (insertedRowId)
 import Simplex.Messaging.Agent.Store.Common (withSavepoint)
 import Simplex.Messaging.Agent.Store.DB (Binary (..), BoolInt (..), FromField (..), ToField (..), fromTextField_)
@@ -1175,15 +1175,15 @@ waitingPlace db (RegistrationId rid) =
 phaseCount :: DB.Connection -> NamePhase -> IO Int
 phaseCount db phase = maybeFirstRow' 0 fromOnly $ DB.query db (mkQuery "SELECT COUNT(*) FROM @name_registrations WHERE phase = ?") (Only phase)
 
-nextWaiting :: DB.Connection -> Int -> IO [RegistrationId]
-nextWaiting db n =
+nextWaiting :: DB.Connection -> Bool -> Int -> IO [RegistrationId]
+nextWaiting db withCard n =
   map (RegistrationId . fromOnly)
-    <$> DB.query db (mkQuery "SELECT registration_id FROM @name_registrations WHERE phase = ? ORDER BY created_at, name_registration_id LIMIT ?") (PWaiting, n)
+    <$> DB.query db (mkQuery "SELECT registration_id FROM @name_registrations WHERE phase = ? AND (? = 1 OR method <> ?) ORDER BY created_at, name_registration_id LIMIT ?") (PWaiting, BI withCard, SPMCard CPStripe, n)
 
-testersDue :: DB.Connection -> UTCTime -> IO [(RegistrationId, Text)]
-testersDue db now =
+testersDue :: DB.Connection -> Bool -> UTCTime -> IO [(RegistrationId, Text)]
+testersDue db withCard now =
   map (\(rid, tester) -> (RegistrationId rid, tester))
-    <$> DB.query db (mkQuery "SELECT registration_id, tester FROM @name_registrations WHERE phase = ? AND tester IS NOT NULL AND tester_opens_at <= ? ORDER BY created_at, name_registration_id") (PWaiting, now)
+    <$> DB.query db (mkQuery "SELECT registration_id, tester FROM @name_registrations WHERE phase = ? AND (? = 1 OR method <> ?) AND tester IS NOT NULL AND tester_opens_at <= ? ORDER BY created_at, name_registration_id") (PWaiting, BI withCard, SPMCard CPStripe, now)
 
 getSaleOn :: DB.Connection -> IO Bool
 getSaleOn db = maybeFirstRow' True (\(Only (BI saleOn)) -> saleOn) $ DB.query_ db (mkQuery "SELECT sale_on FROM @name_sale LIMIT 1")

@@ -1236,8 +1236,8 @@ is `on` by default. While it is off:
 - an order of a name by card, through `POST /api/invoice` or the `order` command of `POST /api/names`,
   and a waiting order's change to card answer `503 {"type": "provider_unavailable"}`, as without
   `[stripe]`, and no card invoice is made;
-- a card order placed while it was on, and still waiting, is kept at its turn without an invoice, and
-  the queue invoices the orders after it; its buyer can change its method;
+- a card order placed while it was on, and still waiting, gets no invoice: the queue passes it over
+  and invoices the orders after it; its buyer can change its method, which keeps its place;
 - card invoices made while it was on stay payable, and webhooks, the poller and cancels reach Stripe
   as before.
 

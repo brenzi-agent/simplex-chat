@@ -233,7 +233,8 @@ namesOrdersTests = describe "StoreService names: orders" $ do
   describe "card payments off" $ do
     it "answers a card order of a name 503 provider_unavailable, reaching no provider and writing nothing, and invoices a Bitcoin order" testCardPaymentsOff
     it "refuses a waiting card order, and a waiting order's change to card, keeping its method" testWaitingCardOff
-    it "keeps a card order waiting since before the switch at its turn, making no invoice, and invoices the next order" testKeptCardOff
+    it "passes over the card orders waiting since before the switch, making no invoice for them, and invoices the order after them" testKeptCardOff
+    it "sells a badge by card as before" testBadgeCardOff
   describe "sale" $ do
     it "refuses a paid order before the presale, also with an unknown testing token, and takes a code order" testBeforePresale
     it "keeps a paid order in the presale waiting without an invoice, answering its id, as again to its resend" testPresaleWaits
@@ -1675,14 +1676,21 @@ testWaitingCardOff = withOrders $ \ctx -> withSettings (cardOff . saleIn 3600) c
 
 testKeptCardOff :: IO ()
 testKeptCardOff = withOrders $ \ctx -> withSettings (saleAtOnce 1 3600) ctx $ \ctx' -> do
-  [cardRid, bobRid] <- mapM (waited ctx') [aliceOrder {oMethod = "card"}, bobOrder 2]
+  [aliceRid, dynamisRid, bobRid] <- mapM (waited ctx') [aliceOrder {oMethod = "card"}, dynamisOrder {oMethod = "card"}, bobOrder 2]
   let off = configured cardOff ctx'
   advance off 3600
-  queueOnce off `shouldReturn` [QSDone INKept]
   queueOnce off `shouldReturn` [QSDone INWritten]
   void $ invoiceOf off bobRid
-  nrPhase <$> registrationById off cardRid `shouldReturn` OWaiting
+  queueOnce off `shouldReturn` []
+  mapM (fmap nrPhase . registrationById off) [aliceRid, dynamisRid] `shouldReturn` [OWaiting, OWaiting]
   (\calls -> [method | StubCreate method _ <- calls]) <$> stubCalls (cStub off) `shouldReturn` [btc]
+
+testBadgeCardOff :: IO ()
+testBadgeCardOff = withOrders $ \open -> withSettings cardOff open $ \ctx@Ctx {cStore} -> do
+  seedCheckoutCatalog cStore
+  (status, view) <- post ctx "/api/invoice" (createBody supporterPriceId Nothing "card" (codeHashText sampleCode))
+  (status, (`fieldOf` "badgeType") =<< view) `shouldBe` (200, Just "supporter")
+  (\calls -> [method | StubCreate method _ <- calls]) <$> stubCalls (cStub ctx) `shouldReturn` [SPMCard CPStripe]
 
 saleIn :: NominalDiffTime -> NamesConfig -> NamesConfig
 saleIn = saleAtOnce 2
