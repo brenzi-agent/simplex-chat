@@ -250,14 +250,14 @@ data InvoicedOrder = InvoicedOrder
     ivLimited :: Int -> IO Answer
   }
 
--- | The invoice is made at the provider first, then the order is written with its invoice row; an order not written has its invoice cancelled there.
-unservedOrder :: Text -> ServicePaymentMethod -> IO Answer
-unservedOrder what method = refusalAnswer NRProviderUnavailable <$ logNote (what <> " refused: no provider takes " <> tshow method <> " for names")
-
 nameProvider :: NamesConfig -> [Provider] -> ServicePaymentMethod -> Maybe Provider
 nameProvider NamesConfig {nCardPayments} providers = \case
   SPMCard _ | not nCardPayments -> Nothing
   method -> providerFor providers method
+
+-- | The invoice is made at the provider first, then the order is written with its invoice row; an order not written has its invoice cancelled there.
+unservedOrder :: Text -> ServicePaymentMethod -> IO Answer
+unservedOrder what method = refusalAnswer NRProviderUnavailable <$ logNote (what <> " refused: no provider takes " <> tshow method <> " for names")
 
 createAtProvider :: OrdersEnv -> HttpEnv -> CheckoutClient -> ServiceConfig -> [Provider] -> Waiters -> Text -> UTCTime -> InvoicedOrder -> IO Answer
 createAtProvider env@OrdersEnv {oeStore, oeConfig} http client cfg providers waiters what now InvoicedOrder {ivOwner = owner, ivOrder = order, ivReveal, ivOrderHash, ivMethod, ivPrice, ivInsert, ivLimited} =

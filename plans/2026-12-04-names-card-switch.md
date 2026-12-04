@@ -1,6 +1,6 @@
 # Names sold without card payments
 
-The service may have no Stripe approval for names by the presale, 11 December 2026. Bitcoin and Monero open at the presale and the sale either way. One service instance sells badges by card at badges.simplex.chat and names at api.simplex.domains, with one `[stripe]` section.
+Card payments for names may not open with the presale, 11 December 2026. Bitcoin and Monero open at the presale and the sale either way. One service instance sells badges by card at badges.simplex.chat and names at api.simplex.domains, with one `[stripe]` section.
 
 ## Decisions
 
@@ -59,6 +59,9 @@ flowchart LR
   S -- "on and set" --> I["card invoice"]
   S -- "otherwise" --> R["503 provider_unavailable"]
   R --> F["the page: Card unavailable, Bitcoin chosen"]
+  W["waiting card order"] --> Q{"card_payments and [stripe]"}
+  Q -- "on and set" --> I
+  Q -- "otherwise" --> P["passed over by the queue; its page: Card unavailable"]
 ```
 
 ## Tests
@@ -67,7 +70,7 @@ flowchart LR
 |---|---|
 | D1 | `card_payments` on, off, on when absent, another value refused |
 | D2 | a card order refused with no provider call and nothing written, a Bitcoin order invoiced; a waiting card order and a change to card refused |
-| D3 | two waiting card orders passed over, the order after them invoiced |
+| D3 | two waiting card orders passed over, the order after them invoiced; a tester's card order passed over, invoiced with the setting on |
 | D1 | a badge sold by card with the setting off |
 | D5 | `/api/config` with the setting off, without `[stripe]`, and on with `[stripe]`; fixture `config-card-payments-off` |
 | D6, D7 | page unit tests of the offered methods and the checkout's method; a browser test with the mock's switch off |

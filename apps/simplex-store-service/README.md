@@ -1237,7 +1237,9 @@ is `on` by default. While it is off:
   and a waiting order's change to card answer `503 {"type": "provider_unavailable"}`, as without
   `[stripe]`, and no card invoice is made;
 - a card order placed while it was on, and still waiting, gets no invoice: the queue passes it over
-  and invoices the orders after it; its buyer can change its method, which keeps its place;
+  and invoices the orders after it; its buyer can change its method, which keeps its place. Until
+  then it counts among the waiting orders of `/sale`, `names.sale.waiting` and the places, so turn
+  the setting off before card orders wait;
 - card invoices made while it was on stay payable, and webhooks, the poller and cancels reach Stripe
   as before.
 

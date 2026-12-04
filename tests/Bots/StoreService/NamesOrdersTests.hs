@@ -234,6 +234,7 @@ namesOrdersTests = describe "StoreService names: orders" $ do
     it "answers a card order of a name 503 provider_unavailable, reaching no provider and writing nothing, and invoices a Bitcoin order" testCardPaymentsOff
     it "refuses a waiting card order, and a waiting order's change to card, keeping its method" testWaitingCardOff
     it "passes over the card orders waiting since before the switch, making no invoice for them, and invoices the order after them" testKeptCardOff
+    it "passes over a tester's card order past its opening time, which card payments on invoice" testTesterCardOff
     it "sells a badge by card as before" testBadgeCardOff
   describe "sale" $ do
     it "refuses a paid order before the presale, also with an unknown testing token, and takes a code order" testBeforePresale
@@ -1684,6 +1685,17 @@ testKeptCardOff = withOrders $ \ctx -> withSettings (saleAtOnce 1 3600) ctx $ \c
   queueOnce off `shouldReturn` []
   mapM (fmap nrPhase . registrationById off) [aliceRid, dynamisRid] `shouldReturn` [OWaiting, OWaiting]
   (\calls -> [method | StubCreate method _ <- calls]) <$> stubCalls (cStub off) `shouldReturn` [btc]
+
+testTesterCardOff :: IO ()
+testTesterCardOff = withOrders $ \ctx -> withSettings (saleIn $ 48 * 3600) ctx $ \ctx' -> do
+  (_, w) <- testerOrder ctx' aliceOrder {oMethod = "card"} ["testingToken" .= testerToken, "testingOpensAt" .= (seconds orderTime + 600)]
+  let rid = RegistrationId $ textOf "registrationId" w
+      off = configured cardOff ctx'
+  advance off 600
+  queueOnce off `shouldReturn` []
+  nrPhase <$> registrationById off rid `shouldReturn` OWaiting
+  queueOnce ctx' `shouldReturn` [QSDone INWritten]
+  void $ invoiceOf ctx' rid
 
 testBadgeCardOff :: IO ()
 testBadgeCardOff = withOrders $ \open -> withSettings cardOff open $ \ctx@Ctx {cStore} -> do
