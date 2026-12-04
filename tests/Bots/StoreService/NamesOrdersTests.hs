@@ -230,6 +230,10 @@ namesOrdersTests = describe "StoreService names: orders" $ do
   describe "codes only" $ do
     it "answers a name invoice 403 codes_only after its format and signature checks, reaching no provider and writing nothing" testInvoiceCodesOnly
     it "sells a badge as before" testBadgeCodesOnly
+  describe "card payments off" $ do
+    it "answers a card order of a name 503 provider_unavailable, reaching no provider and writing nothing, and invoices a Bitcoin order" testCardPaymentsOff
+    it "refuses a waiting card order, and a waiting order's change to card, keeping its method" testWaitingCardOff
+    it "keeps a card order waiting since before the switch at its turn, making no invoice, and invoices the next order" testKeptCardOff
   describe "sale" $ do
     it "refuses a paid order before the presale, also with an unknown testing token, and takes a code order" testBeforePresale
     it "keeps a paid order in the presale waiting without an invoice, answering its id, as again to its resend" testPresaleWaits
@@ -470,6 +474,7 @@ testNamesConfig node =
       nMaxDryRunFailures = 5,
       nMaxSentFailures = 5,
       nCodesOnly = False,
+      nCardPayments = True,
       nRecordEditsPerYear = 3,
       nMinPriceCentsPerYear = minPriceCentsPerYear,
       nCommunity = M.empty,
@@ -534,6 +539,9 @@ configured change ctx@Ctx {cOrders, cWeb} = ctx {cOrders = orders, cWeb = cWeb {
 
 codesOnly :: NamesConfig -> NamesConfig
 codesOnly cfg = cfg {nCodesOnly = True}
+
+cardOff :: NamesConfig -> NamesConfig
+cardOff cfg = cfg {nCardPayments = False}
 
 -- | Another server of the orders routes over the context with its names settings changed.
 withSettings :: (NamesConfig -> NamesConfig) -> Ctx -> (Ctx -> IO a) -> IO a
@@ -1647,6 +1655,34 @@ testInvoiceCodesOnly = withOrders $ \open -> withSettings codesOnly open $ \ctx 
   registrationsOf ctx ownerA `shouldReturn` []
   -- nothing the refusals left meets the same order placed with codes_only off
   void $ placed open aliceOrder
+
+testCardPaymentsOff :: IO ()
+testCardPaymentsOff = withOrders $ \open -> withSettings cardOff open $ \ctx -> do
+  placeOrder ctx aliceOrder {oMethod = "card"} `shouldReturn` refusedWith 503 "provider_unavailable"
+  stubCalls (cStub ctx) `shouldReturn` []
+  registrationsOf ctx ownerA `shouldReturn` []
+  void $ placed ctx aliceOrder
+
+testWaitingCardOff :: IO ()
+testWaitingCardOff = withOrders $ \ctx -> withSettings (cardOff . saleIn 3600) ctx $ \ctx' -> do
+  placeOrder ctx' aliceOrder {oMethod = "card"} `shouldReturn` refusedWith 503 "provider_unavailable"
+  registrationsOf ctx' ownerA `shouldReturn` []
+  rid <- waited ctx' aliceOrder
+  placeOrder ctx' aliceOrder {oMethod = "card"} `shouldReturn` refusedWith 503 "provider_unavailable"
+  r <- registrationById ctx' rid
+  (nrPhase r, nrPayment r, nrVersion r) `shouldBe` (OWaiting, OPAwaiting btc, 1)
+  stubCalls (cStub ctx') `shouldReturn` []
+
+testKeptCardOff :: IO ()
+testKeptCardOff = withOrders $ \ctx -> withSettings (saleAtOnce 1 3600) ctx $ \ctx' -> do
+  [cardRid, bobRid] <- mapM (waited ctx') [aliceOrder {oMethod = "card"}, bobOrder 2]
+  let off = configured cardOff ctx'
+  advance off 3600
+  queueOnce off `shouldReturn` [QSDone INKept]
+  queueOnce off `shouldReturn` [QSDone INWritten]
+  void $ invoiceOf off bobRid
+  nrPhase <$> registrationById off cardRid `shouldReturn` OWaiting
+  (\calls -> [method | StubCreate method _ <- calls]) <$> stubCalls (cStub off) `shouldReturn` [btc]
 
 saleIn :: NominalDiffTime -> NamesConfig -> NamesConfig
 saleIn = saleAtOnce 2

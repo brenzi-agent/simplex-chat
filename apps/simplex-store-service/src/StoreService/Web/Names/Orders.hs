@@ -192,7 +192,7 @@ nameInvoiceHandler env@OrdersEnv {oeStore, oeConfig, oePhases, oeSale = SaleStat
       createPaidRegistration db new paid at >>= \case
         True -> pure $ Right ()
         False -> pure $ Left OROrderExists
-    served = isJust $ providerFor providers method
+    served = isJust $ nameProvider oeConfig providers method
     unserved = unservedOrder what method
     waiting tester hash now rv
       | not served = unserved
@@ -253,9 +253,14 @@ data InvoicedOrder = InvoicedOrder
 unservedOrder :: Text -> ServicePaymentMethod -> IO Answer
 unservedOrder what method = refusalAnswer NRProviderUnavailable <$ logNote (what <> " refused: no provider configured for " <> tshow method)
 
+nameProvider :: NamesConfig -> [Provider] -> ServicePaymentMethod -> Maybe Provider
+nameProvider NamesConfig {nCardPayments} providers = \case
+  SPMCard _ | not nCardPayments -> Nothing
+  method -> providerFor providers method
+
 createAtProvider :: OrdersEnv -> HttpEnv -> CheckoutClient -> ServiceConfig -> [Provider] -> Waiters -> Text -> UTCTime -> InvoicedOrder -> IO Answer
 createAtProvider env@OrdersEnv {oeStore, oeConfig} http client cfg providers waiters what now InvoicedOrder {ivOwner = owner, ivOrder = order, ivReveal, ivOrderHash, ivMethod, ivPrice, ivInsert, ivLimited} =
-  case providerFor providers ivMethod of
+  case nameProvider oeConfig providers ivMethod of
     Nothing -> unservedOrder what ivMethod
     Just provider -> limitedCheckout http client ivMethod ivLimited $ do
       rid <- newRegistrationId
@@ -297,14 +302,14 @@ data Invoicing = INWritten | INClosed | INKept | INLimited Int
   deriving (Eq, Show)
 
 invoiceWaiting :: OrdersEnv -> HttpEnv -> ServiceConfig -> [Provider] -> ServicePaymentMethod -> NameRegistrationOrder -> IO Invoicing
-invoiceWaiting OrdersEnv {oeStore, oeContracts, oePhases, oeNow, oeUnavailable} http cfg providers method r@NameRegistrationOrder {nrId = rid@(RegistrationId ridText), nrLabelHash, nrPrice, nrOrderHash, nrReveal} =
+invoiceWaiting OrdersEnv {oeStore, oeConfig, oeContracts, oePhases, oeNow, oeUnavailable} http cfg providers method r@NameRegistrationOrder {nrId = rid@(RegistrationId ridText), nrLabelHash, nrPrice, nrOrderHash, nrReveal} =
   maybe (pure False) (unavailableName oeUnavailable . rvLabel) nrReveal >>= \case
     True -> close ICUnavailable
     False ->
       checkNameFree oeContracts oeStore nrLabelHash >>= \case
         Left ORNameTaken -> close ICCancelled
         Left _ -> pure INKept
-        Right () -> case providerFor providers method of
+        Right () -> case nameProvider oeConfig providers method of
           Nothing -> INKept <$ logNote (what <> " kept: no provider configured for " <> tshow method)
           Just provider ->
             takeToken http (invoicesLimit method) "" >>= \case

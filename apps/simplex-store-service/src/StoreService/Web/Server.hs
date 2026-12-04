@@ -87,6 +87,7 @@ data SiteConfig = SiteConfig
 
 data NamesSite = NamesSite
   { codesOnly :: Bool,
+    cardPayments :: Bool,
     chainId :: Word64,
     resolver :: Address,
     sponsor :: Address,
@@ -194,9 +195,9 @@ siteConfig st orders_ ServiceConfig {names, stripe} = do
   names' <- mapM namesSite names
   pure SiteConfig {stripePublishableKey = sPublishableKey <$> stripe, names = names'}
   where
-    namesSite NamesConfig {nCodesOnly, nTLD, nTermStart, nSale, nChain = ChainConfig {cChainId, cResolver, cSponsor}} = do
+    namesSite NamesConfig {nCodesOnly, nCardPayments, nTLD, nTermStart, nSale, nChain = ChainConfig {cChainId, cResolver, cSponsor}} = do
       sale <- mapM saleView nSale
-      pure NamesSite {codesOnly = nCodesOnly, chainId = cChainId, resolver = cResolver, sponsor = cSponsor, tld = tldLabel nTLD, termStart = seconds nTermStart, sale}
+      pure NamesSite {codesOnly = nCodesOnly, cardPayments = nCardPayments && isJust stripe, chainId = cChainId, resolver = cResolver, sponsor = cSponsor, tld = tldLabel nTLD, termStart = seconds nTermStart, sale}
     saleView sc@SaleConfig {scStart} = do
       now <- maybe getCurrentTime oeNow orders_
       kept <- maybe (pure Nothing) (readTVarIO . ssView . oeSale) orders_

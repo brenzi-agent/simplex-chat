@@ -274,7 +274,8 @@ without a read.
 
 An optional `[stripe]` section enables the card lane; omitting it disables card payments
 and `POST /api/invoice` answers `provider_unavailable` for a card order, the same as an
-absent `[btcpay]` does for Bitcoin and Monero. Its keys:
+absent `[btcpay]` does for Bitcoin and Monero. `[names] card_payments = off` disables them for
+names only (see [Names without card payments](#names-without-card-payments)). Its keys:
 
 - `secret_key` — a **restricted** key (`rk_...`), never a full secret key (`sk_...`). Grant it
   **PaymentIntents: write**, to create and cancel intents, plus **Charges: read** — the poller
@@ -315,7 +316,7 @@ cannot be tried on it one after another, and the buyer starts a new checkout. Ad
 Dashboard too, such as blocking a card fingerprint or IP address that has failed several times.
 
 Both pages read `publishable_key` from `GET /api/config`, which every port answers with
-`{"stripePublishableKey": "pk_…" | null, "names": {"codesOnly", "chainId", "resolver", "sponsor", "tld", "termStart"} | null}`, so the ini is the only place
+`{"stripePublishableKey": "pk_…" | null, "names": {"codesOnly", "cardPayments", "chainId", "resolver", "sponsor", "tld", "termStart"} | null}`, so the ini is the only place
 the key is set and the built pages are served as they are. With no `[stripe]` section the key is
 `null` and the page shows its development stand-in card form. The dev mock
 (`web/mock/server.py`) answers the same route from `$STRIPE_PUBLISHABLE_KEY`, since it runs
@@ -1224,6 +1225,24 @@ The setting is read at startup, so switching it is an edit of the ini and a rest
 build. Codes for investors come from the group (needs `[group]`, see
 [From the group](#from-the-group)) or from `//issue name` in `--run-cli` (see
 [From the command line](#from-the-command-line)).
+
+### Names without card payments
+
+`[names] card_payments = off` stops selling names by card, while badges are sold by card as before. It
+is `on` by default. While it is off:
+
+- `GET /api/config` answers `"names": {"cardPayments": false, …}`, as it does without `[stripe]`, and
+  the names page then offers Bitcoin and Monero;
+- an order of a name by card, through `POST /api/invoice` or the `order` command of `POST /api/names`,
+  and a waiting order's change to card answer `503 {"type": "provider_unavailable"}`, as without
+  `[stripe]`, and no card invoice is made;
+- a card order placed while it was on, and still waiting, is kept at its turn without an invoice, and
+  the queue invoices the orders after it; its buyer can change its method;
+- card invoices made while it was on stay payable, and webhooks, the poller and cancels reach Stripe
+  as before.
+
+The setting is read at startup, so switching it is an edit of the ini and a restart. A page opened
+before shows the new methods at its next load.
 
 ### Presale
 

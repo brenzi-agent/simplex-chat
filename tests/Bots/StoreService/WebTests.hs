@@ -45,6 +45,7 @@ module Bots.StoreService.WebTests
     answerFixture,
     stableRegistration,
     siteConfigJson,
+    namesSiteJson,
     rcv,
     bounded,
     blockedInSTM,
@@ -1360,32 +1361,38 @@ namesWithCodesOnly on = parsedNames (namesSection <> ["codes_only = " <> if on t
 configOf :: WebClient -> IO (Int, Maybe ByteString, Maybe J.Value)
 configOf client = (\r -> (statusOf r, headerOf r hCacheControl, J.decode (responseBody r))) <$> webGet client "/api/config"
 
-siteConfigJson :: Maybe Bool -> Maybe Text -> Maybe J.Value
-siteConfigJson codesOnly key = Just $ J.object ["stripePublishableKey" J..= key, "names" J..= (namesSiteJson <$> codesOnly)]
-  where
-    namesSiteJson on =
-      J.object
-        [ "codesOnly" J..= on,
-          "chainId" J..= (31337 :: Int),
-          "resolver" J..= resolverAddr,
-          "sponsor" J..= sponsorAddr,
-          "tld" J..= ("testing" :: Text),
-          "termStart" J..= (1798761600 :: Int)
-        ]
+siteConfigJson :: Maybe J.Value -> Maybe Text -> Maybe J.Value
+siteConfigJson namesJson key = Just $ J.object ["stripePublishableKey" J..= key, "names" J..= namesJson]
+
+namesSiteJson :: Bool -> Bool -> J.Value
+namesSiteJson codesOnly cardPayments =
+  J.object
+    [ "codesOnly" J..= codesOnly,
+      "cardPayments" J..= cardPayments,
+      "chainId" J..= (31337 :: Int),
+      "resolver" J..= resolverAddr,
+      "sponsor" J..= sponsorAddr,
+      "tld" J..= ("testing" :: Text),
+      "termStart" J..= (1798761600 :: Int)
+    ]
 
 testServesSiteConfig :: IO ()
 testServesSiteConfig = bounded "site config" $ do
   codesOnly <- namesWithCodesOnly True
   open <- namesWithCodesOnly False
+  cardOff <- parsedNames (namesSection <> ["card_payments = off"]) chainSection
   let answers settings expected = withBothSitesAs settings $ \badges namesSite ->
         forM_ [badges, namesSite] $ \client -> configOf client `shouldReturn` (200, Just "no-store", expected)
-  answers (\cfg -> cfg {names = Just codesOnly}) (siteConfigJson (Just True) Nothing)
-  answers (\cfg -> cfg {names = Just codesOnly, stripe = Just publishTestStripe}) (siteConfigJson (Just True) (Just "pk_test_injected"))
-  answers (\cfg -> cfg {names = Just open, stripe = Just publishTestStripe}) (siteConfigJson (Just False) (Just "pk_test_injected"))
+  answers (\cfg -> cfg {names = Just codesOnly}) (siteConfigJson (Just $ namesSiteJson True False) Nothing)
+  answers (\cfg -> cfg {names = Just codesOnly, stripe = Just publishTestStripe}) (siteConfigJson (Just $ namesSiteJson True True) (Just "pk_test_injected"))
+  answers (\cfg -> cfg {names = Just open, stripe = Just publishTestStripe}) (siteConfigJson (Just $ namesSiteJson False True) (Just "pk_test_injected"))
+  answers (\cfg -> cfg {names = Just open}) (siteConfigJson (Just $ namesSiteJson False False) Nothing)
+  answers (\cfg -> cfg {names = Just cardOff, stripe = Just publishTestStripe}) (siteConfigJson (Just $ namesSiteJson False False) (Just "pk_test_injected"))
   answers (\cfg -> cfg {names = Nothing}) (siteConfigJson Nothing Nothing)
   let fixture name settings = withBothSitesAs settings $ \_ namesSite -> webGet namesSite "/api/config" >>= responseFixture name
   fixture "config" (\cfg -> cfg {names = Just open, stripe = Just publishTestStripe})
   fixture "config-codes-only" (\cfg -> cfg {names = Just codesOnly})
+  fixture "config-card-payments-off" (\cfg -> cfg {names = Just cardOff, stripe = Just publishTestStripe})
 
 testServesShellsAsBuilt :: IO ()
 testServesShellsAsBuilt = bounded "shells as built" $ do

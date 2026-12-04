@@ -1,6 +1,7 @@
 {
   "body": {
     "names": {
+      "cardPayments": true,
       "chainId": 31337,
       "codesOnly": false,
       "resolver": "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318",

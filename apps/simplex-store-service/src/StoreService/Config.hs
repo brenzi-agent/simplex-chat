@@ -190,6 +190,7 @@ data NamesConfig = NamesConfig
     nMaxSentFailures :: Int,
     -- | Names are registered only with prepaid codes: every order that would take money for one is refused.
     nCodesOnly :: Bool,
+    nCardPayments :: Bool,
     -- | The owner record edits relayed for one name in any 365 days, each a transaction whose gas the service pays.
     nRecordEditsPerYear :: Int,
     nMinPriceCentsPerYear :: Int,
@@ -436,7 +437,7 @@ knownSettings =
     ("dev", ["accept_unverified_store_receipts", "check_store_during_coverage", "credit_test_purchases"]),
     ("issuer", ["index", "private_key", "dev_keys"]),
     ("log", ["level"]),
-    ("names", ["tld", "years", "term_start", "term_slack_seconds", "reveal_margin_seconds", "max_dry_run_failures", "max_sent_failures", "codes_only", "record_edits_per_year", "min_price_cents_per_year", "unavailable_file"] <> saleKeys),
+    ("names", ["tld", "years", "term_start", "term_slack_seconds", "reveal_margin_seconds", "max_dry_run_failures", "max_sent_failures", "codes_only", "card_payments", "record_edits_per_year", "min_price_cents_per_year", "unavailable_file"] <> saleKeys),
     ("chain", ["rpc_url", "chain_id", "controller", "sponsor", "base_registrar", "resolver", "service_key", "confirmations", "gas_limit_cap", "max_fee_per_gas"])
   ]
 
@@ -681,13 +682,14 @@ parseConfig now ini = do
           nMaxDryRunFailures <- num "names" "max_dry_run_failures" 1 maxBound 5
           nMaxSentFailures <- num "names" "max_sent_failures" 1 maxBound 5
           nCodesOnly <- bool "names" "codes_only" False
+          nCardPayments <- bool "names" "card_payments" True
           nRecordEditsPerYear <- num "names" "record_edits_per_year" minRecordEditsPerYear maxRecordEditsPerYear defaultRecordEditsPerYear
           nMinPriceCentsPerYear <- num "names" "min_price_cents_per_year" 1 maxBound defaultMinPriceCentsPerYear
           nCommunity <- communityList nTLD
           let nUnavailableFile = T.unpack <$> present "names" "unavailable_file"
           nSale <- saleSection
           nChain <- chainSection
-          pure (Just NamesConfig {nTLD, nYears, nTermStart, nTermSlackSeconds, nRevealMarginSeconds, nMaxDryRunFailures, nMaxSentFailures, nCodesOnly, nRecordEditsPerYear, nMinPriceCentsPerYear, nCommunity, nUnavailableFile, nSale, nChain})
+          pure (Just NamesConfig {nTLD, nYears, nTermStart, nTermSlackSeconds, nRevealMarginSeconds, nMaxDryRunFailures, nMaxSentFailures, nCodesOnly, nCardPayments, nRecordEditsPerYear, nMinPriceCentsPerYear, nCommunity, nUnavailableFile, nSale, nChain})
     saleSection = case present "names" "sale_start" of
       Nothing -> case filter (isJust . look "names") saleKeys of
         k : _ -> Left ("names." <> T.unpack k <> " is set but names.sale_start is absent, so nothing would use it")

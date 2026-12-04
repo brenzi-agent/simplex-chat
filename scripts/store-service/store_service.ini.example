@@ -101,6 +101,9 @@ private_key = replace-me
 ;max_sent_failures = 5
 ; on: only prepaid codes register names, and every paid name order answers 403 codes_only
 ;codes_only = off
+; off: names are not sold by card, and a card order of a name answers 503 provider_unavailable;
+; badges are sold by card as before
+;card_payments = on
 ; the owner's link edits relayed for one name in any 365 days, each a transaction whose gas the
 ; service pays; 1 to 100. A request refused, never sent or reverted on chain does not count
 ;record_edits_per_year = 3

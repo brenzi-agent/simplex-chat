@@ -717,6 +717,7 @@ namesConfigTests = describe "StoreService names: config" $ do
   it "takes an http rpc_url only to a node on loopback, any other only as https, in any case of the scheme, and refuses one the HTTP client cannot parse" testNamesRpcUrlHttps
   it "refuses a [names] or [chain] setting nothing reads, terms_version among them, naming each" testNamesUnknownKeys
   it "reads codes_only on and off as a known setting, off when absent, and refuses any other value" testNamesCodesOnly
+  it "reads card_payments on and off as a known setting, on when absent, and refuses any other value" testNamesCardPayments
   it "reads the sale settings with their defaults, none without sale_start, and refuses one without sale_start, a bad time, a short token and a tester named twice" testNamesSale
   it "reads record_edits_per_year as a known setting, 3 when absent, and refuses a value outside 1-100" testNamesRecordEdits
   it "reads min_price_cents_per_year as a known setting, 5000 when absent, and refuses a value below 1" testNamesPriceFloor
@@ -965,6 +966,17 @@ testNamesCodesOnly = do
     NamesConfig {nCodesOnly} <- parsedNames ns chainSection
     (value, nCodesOnly) `shouldBe` (value, expected)
   namesRefusal (namesSection <> ["codes_only = yes"]) chainSection `shouldReturn` "codes_only must be on or off, not yes"
+
+testNamesCardPayments :: IO ()
+testNamesCardPayments = do
+  NamesConfig {nCardPayments = absent} <- parsedNames namesSection chainSection
+  absent `shouldBe` True
+  forM_ [("on", True), ("off", False)] $ \(value, expected) -> do
+    let ns = namesSection <> ["card_payments = " <> value]
+    unknownIn (namesIni ns chainSection) `shouldBe` []
+    NamesConfig {nCardPayments} <- parsedNames ns chainSection
+    (value, nCardPayments) `shouldBe` (value, expected)
+  namesRefusal (namesSection <> ["card_payments = no"]) chainSection `shouldReturn` "card_payments must be on or off, not no"
 
 testNamesSale :: IO ()
 testNamesSale = do
