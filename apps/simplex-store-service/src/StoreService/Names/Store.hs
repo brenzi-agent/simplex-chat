@@ -89,6 +89,7 @@ module StoreService.Names.Store
     setSaleOn,
     labelHolder,
     labelHeld,
+    labelFunded,
     setSettledAt,
     unregisteredSelectedBefore,
     monthCandidates,
@@ -193,7 +194,7 @@ import StoreService.Names.Revert (RevertName)
 import StoreService.Names.Signatures (AgreedTerms, OrderFields (..))
 import StoreService.Providers (Rate, Reversal (..), Uncreditable (..), Units)
 import StoreService.Store (RevokeResult (..))
-import StoreService.Store.Invoices (NewNameInvoice (..), StoreDecodeError (..), executeChanging, insertNameInvoice, lockInvoice, mkQuery, newInvoiceId, note, prefixQuery, unfundedQuery)
+import StoreService.Store.Invoices (NewNameInvoice (..), StoreDecodeError (..), executeChanging, fundedQuery, insertNameInvoice, lockInvoice, mkQuery, newInvoiceId, note, prefixQuery, unfundedQuery)
 
 #if defined(dbPostgres)
 import qualified Data.ByteString as B
@@ -1203,6 +1204,16 @@ labelHolder db lh =
 
 labelHeld :: DB.Connection -> LabelHash -> IO Bool
 labelHeld db lh = isJust <$> labelHolder db lh
+
+labelFunded :: DB.Connection -> LabelHash -> IO Bool
+labelFunded db lh =
+  not . null
+    <$> ( DB.query
+            db
+            (mkQuery "SELECT 1 FROM @name_registrations r JOIN @name_invoices ni ON ni.registration_id = r.registration_id JOIN @invoices i ON i.invoice_id = ni.invoice_id WHERE r.label_hash = ? AND r.phase = ? AND i.status = ?" <> fundedQuery "i.invoice_id" <> " LIMIT 1")
+            (lh, PUnpaid, ISOpen) ::
+            IO [Only Int]
+        )
 
 setSettledAt :: DB.Connection -> RegistrationId -> UTCTime -> IO ()
 setSettledAt db (RegistrationId rid) settledAt =

@@ -5,7 +5,7 @@
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeOperators #-}
 
-module Bots.StoreService.NamesBalancesTests (namesBalancesTests, cardPaid, credit, creditLate, figures, invariantHolds, lateCredit, payment, placeOrderRow, source) where
+module Bots.StoreService.NamesBalancesTests (namesBalancesTests, cardPaid, credit, creditLate, cryptoPaid, figures, invariantHolds, lateCredit, payment, placeOrderRow, source) where
 
 import Bots.StoreService.FakeEthNode (plainTerms)
 import Bots.StoreService.FakeStripe (FakeStripe (..), stripeObjectEvent, stripeSigHeader, withFakeStripe)

@@ -33,6 +33,7 @@ module StoreService.Store.Invoices
     mkQuery,
     prefixQuery,
     unfundedQuery,
+    fundedQuery,
     newInvoiceId,
     readCatalogRows,
     seedCatalog,
@@ -272,13 +273,19 @@ qCodeHashExists = mkQuery "SELECT 1 FROM @badge_codes WHERE code_hash = ? LIMIT 
 -- | No payment holding money was read for the invoice whose id is in this column, as paymentHolds reads one.
 -- The sweep and the overdue close of a name order must agree on it, so both use this.
 unfundedBy :: Text -> Text
-unfundedBy invoiceId =
-  "AND NOT EXISTS (SELECT 1 FROM @payments p "
+unfundedBy invoiceId = "AND NOT " <> fundedBy invoiceId
+
+fundedBy :: Text -> Text
+fundedBy invoiceId =
+  "EXISTS (SELECT 1 FROM @payments p "
     <> ("WHERE p.invoice_id = " <> invoiceId <> " AND (")
     <> "COALESCE(p.amount, 0) > 0 OR p.crypto_paid IS NOT NULL OR p.paid_in_full = 1)) "
 
 unfundedQuery :: Text -> Query
 unfundedQuery = mkQuery . (" " <>) . unfundedBy
+
+fundedQuery :: Text -> Query
+fundedQuery = mkQuery . (" AND " <>) . fundedBy
 
 unfundedOnly :: Text
 unfundedOnly = unfundedBy "@invoices.invoice_id"

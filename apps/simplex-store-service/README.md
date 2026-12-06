@@ -1373,8 +1373,10 @@ Content-Type: text/plain
 It answers `200 {"unavailable": true}` for a label that an order would refuse by the list, for one that a
 paid order here holds, as an order's check and the search's `taken` find it, and for one over 63 characters,
 else `{"unavailable": false}`. A paid order holds its label from its payment until it is registered, taken,
-ended or cancelled on a reversal of its payment, or its month ends. A name registered on chain is refused by
-the pages' own chain reads.
+ended or cancelled on a reversal of its payment, or its month ends. It also answers `true` for the label of an
+unpaid order whose open invoice holds money, such as a payment still confirming, until the payment settles or
+the provider closes the invoice; an order's check and the search do not refuse that label. A name registered
+on chain is refused by the pages' own chain reads.
 A body that is not such an object answers `400 bad_request`. A request with an `Origin` other than
 `https://app.simplex.domains`, which browsers set for another site's page, answers `403 forbidden` and takes
 none of the checks of its network. Its answers have

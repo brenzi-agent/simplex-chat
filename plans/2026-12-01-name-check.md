@@ -8,7 +8,7 @@ Used by: simplex-chat/simplex-domains-app-v3, branch `ab/unavailable-names`.
 
 The list of `[names] unavailable_file` (#8349) is applied to names at app.simplex.domains: its pages ask the
 service, by the comparison of an order, before a registration is sent from the wallet. A name paid for at the
-store and not yet registered is refused there too.
+store and not yet registered is refused there too, as is one whose payment at the store is still confirming.
 
 The pages offer a registration only for a name that their own chain reads give available, so a name registered
 on chain is refused without the service.
@@ -24,7 +24,7 @@ content-type text/plain
 
 | Answer | When |
 |---|---|
-| `200 {"unavailable": true}` | the label matches an entry of the list<br>a paid order of the store holds the label<br>the label is longer than 63 characters |
+| `200 {"unavailable": true}` | the label matches an entry of the list<br>a paid order of the store holds the label<br>the open invoice of an unpaid order of the label holds money<br>the label is longer than 63 characters |
 | `200 {"unavailable": false}` | any other label |
 | `403 {"type": "forbidden"}` | the request has an `Origin` other than `https://app.simplex.domains`; answered before the method and the limit |
 | `400 {"type": "bad_request"}` | the body is over 8192 bytes, is not a JSON object, or its `label` is not a string |
@@ -36,6 +36,11 @@ content-type text/plain
   by invoice or prepaid code, until it is registered, taken, ended or cancelled on a reversal of its
   payment, or its month ends.
   The label's hash is keccak-256 of the lowercased label (`labelHash` of simplexmq).
+- An unpaid order's open invoice holds money as the sweep reads it, which then leaves the invoice open past its
+  expiry: a payment row with an amount above 0, a crypto amount or the paid-in-full flag (`unfundedBy`). Such
+  an order holds its label for this check only, until its payment settles or its provider closes the invoice.
+  An order's check and the search's `taken` do not count it, so the store takes other orders of the name, and
+  the payment that settles first queues its order.
 - A request without `Origin`, as from a client other than a browser, is answered as one from the pages.
 - The paid orders are read only for a label that the list does not refuse.
 - Each answer above except 404 has the header `Access-Control-Allow-Origin: https://app.simplex.domains`, and
@@ -55,8 +60,8 @@ sequenceDiagram
   D->>W: POST /api/name/check, the label
   W->>W: Origin, method, limit, body
   W->>L: the label against the entries, as for an order
-  W->>S: the label's hash against the paid orders
-  W-->>D: unavailable, true when either holds it
+  W->>S: the label's hash against the paid orders, then the unpaid orders' invoices holding money
+  W-->>D: unavailable, true when any of them holds it
 ```
 
 ## Threat model
@@ -68,6 +73,7 @@ sequenceDiagram
 | a third-party page | ask through its visitors' browsers, using up the checks of their networks | a request with another `Origin`, which browsers set and pages cannot change, refused before the limit; the answer given only to app.simplex.domains |
 | an admin or owner of the managed group | refuse names in the pages by an entry of the list, as for orders | the group's admins and owners are operators; each change of the list is logged |
 | a registrant | register a refused name past the pages, at the contracts | the operators' report of registered names on the list |
+| a buyer | keep a name from the pages by a payment of a part of its price into a store invoice | the provider's close of the invoice, which closes the order; the money of each such payment credited to the order's balance once confirmed, else alerted to the operators |
 | a registrant | register a look-alike of a listed name in letters other than ASCII | SimpleX clients resolve only ASCII labels (`nameLabelP` of simplexmq) |
 | the service | learn a label, its client's network and the time before the commit, and so register the label first, or link the network to the wallet whose commit follows | the owner's decision: accepted, without text on the pages; the label is not logged |
 | the service | refuse any name to the pages | the pages are one client of the contracts; the build without the service's URL asks nothing |
@@ -87,6 +93,11 @@ StoreService.Web.Names
 StoreService.Names.Store
   labelHeld      DB.Connection -> LabelHash -> IO Bool, also for an order's check, a paid order's queueing
                  and the search
+  labelFunded    DB.Connection -> LabelHash -> IO Bool, an unpaid order of the label whose open invoice
+                 holds money
+
+StoreService.Store.Invoices
+  fundedQuery    Text -> Query, the payment condition of unfundedQuery, not negated
 
 StoreService.Web.Server
   siteApp        ["api", "name", "check"], above the names routes, with weOrders
@@ -102,4 +113,4 @@ StoreService.Web.Server
 | the header, exactly once, on 200, 400, 405 and 429, and absent from another route's answer | GroupIntegrationTests |
 | 60 requests with another `Origin` refused 403, the network's next check answered; the pages' `Origin` answered | GroupIntegrationTests |
 | every label free while `unavailable_file` is unset; 404 without `[names]`; the route in the table of limits | GroupIntegrationTests |
-| the label of an unpaid order free, of a paid order unavailable, also in capitals, and free again once its month ends | GroupIntegrationTests |
+| the label of an unpaid order free, unavailable once its invoice holds a confirming payment, of a paid order unavailable, also in capitals, and free again once its month ends | GroupIntegrationTests |

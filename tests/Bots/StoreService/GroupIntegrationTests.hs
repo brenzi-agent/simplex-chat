@@ -449,6 +449,8 @@ testNameCheck ps@TestParams {tmpPath} = do
     now <- getCurrentTime
     Balances.placeOrderRow st "heldname" False 10000 (addUTCTime 3600 now)
     check 26 "heldname" `shouldReturn` answered False
+    Balances.payment st "inv-heldname" (Balances.cryptoPaid 300000 0) now
+    check 26 "heldname" `shouldReturn` answered True
     unpaid <- reg st "heldname"
     write st unpaid {nrPhase = OFailed t0 FRRegistryRefused} `shouldReturn` Written 2
     check 26 "heldname" `shouldReturn` answered True

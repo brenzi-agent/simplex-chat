@@ -37,7 +37,7 @@ import StoreService.Names.Orders (OrdersEnv (..), SentFields, ordersEnv)
 import StoreService.Names.Phases (RegistrationId (..))
 import StoreService.Names.Reveal (RevealRequest)
 import StoreService.Names.Signatures (NameCommandTag (..), RequestKeyBinding (..), checkBinding, requestMessage)
-import StoreService.Names.Store (labelHeld)
+import StoreService.Names.Store (labelFunded, labelHeld)
 import StoreService.Names.Unavailable (unavailableName)
 import StoreService.Store.Invoices (currentSecond)
 import StoreService.Names.View (NameRefusal (..))
@@ -101,7 +101,8 @@ nameCheckApp http OrdersEnv {oeStore, oeUnavailable} req respond = case lookup "
   where
     dappOrigin = "https://app.simplex.domains"
     answer = respond . mapResponseHeaders (("Access-Control-Allow-Origin", dappOrigin) :)
-    listedOrHeld label = anyM [unavailableName oeUnavailable label, withTransaction oeStore (`labelHeld` labelHash label)]
+    listedOrHeld label = anyM [unavailableName oeUnavailable label, withTransaction oeStore $ heldOrFunded $ labelHash label]
+    heldOrFunded lh db = anyM [labelHeld db lh, labelFunded db lh]
 
 sessionHandler :: HttpEnv -> Request -> Respond -> IO ResponseReceived
 sessionHandler http _ respond = newSession http >>= \session -> respond $ jsonResponse status200 $ J.object ["session" .= decodeLatin1 (strEncode session)]
