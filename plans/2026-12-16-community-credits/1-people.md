@@ -2,11 +2,13 @@
 
 ## Problem
 
-A paid service needs an account, an email address or a card on file, and links the person to what they do. People who use SimpleX Chat because it has no user identifiers have no way to pay for a service on the same terms.
+A paid service needs an account, an email address or a card on file, and links the person to what they do.
+People who use SimpleX Chat because it has no user identifiers cannot pay for a service on the same terms.
 
 ## User stories
 
-- **U1.** A user buys credits by card, Bitcoin or Monero on the web page, or in the app store, and the services where the credits are spent cannot learn who bought them.
+- **U1.** A user buys credits by card, Bitcoin or Monero on the web page, or in the app store,
+  and the services where the credits are spent cannot learn who bought them.
 - **U2.** A user pays a SimpleX service, such as the AI chatbot, $1 at a time from inside the chat.
 - **U3.** A user approves each payment, or lets one service charge automatically up to a monthly limit.
 - **U4.** A user sees the balance, when credits expire, and what each service charged.
@@ -19,17 +21,25 @@ Out of scope in v1: services of other operators; settlement on a blockchain; pay
 
 ![Credits screen, purchase, payment request in a chat, expiry reminder](images/1-01-screens.png)
 
-1. **Community Credits** in Settings: the balance, the date the oldest credits expire, Buy credits, Redeem code, the month's spending per service, automatic payments, the history.
+1. **Community Credits** in Settings: the balance, the date the oldest credits expire, Buy credits, Redeem code,
+   the month's spending per service, automatic payments, the history.
 2. **Buy credits**: packs of $5, $10, $20 and $50, paid in the app store or on the web page.
-3. **Payment request** in a service's chat: Pay $1, Not now, and automatic payment for this service up to a monthly limit.
+3. **Payment request** in a service's chat: Pay $1, Not now,
+   and automatic payment for this service up to a monthly limit.
 4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
 
 ## Flows
 
-- **F1, buy on the web (U1):** choose a pack on badges.simplex.chat → pay by card, Bitcoin or Monero → the page shows a code and its QR code → in the app, Community Credits → Redeem code → the credits are added to the balance.
-- **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet → "Adding credits…" → the new balance.
-- **F3, pay a service (U2, U3):** the service asks for $1 in the chat → Pay $1, or automatic payment within the limit → the service confirms the payment and its balance. Without credits, Buy credits opens.
-- **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire → expired credits leave the balance and are listed in the history.
+- **F1, buy on the web (U1):** choose a pack on badges.simplex.chat → pay by card, Bitcoin or Monero →
+  the page shows a code and its QR code → in the app, Community Credits → Redeem code →
+  the credits are added to the balance.
+- **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet →
+  "Adding credits…" → the new balance.
+- **F3, pay a service (U2, U3):** the service asks for $1 in the chat →
+  Pay $1, or automatic payment within the limit → the service confirms the payment and its balance.
+  Without credits, Buy credits opens.
+- **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire →
+  expired credits leave the balance and are listed in the history.
 
 ## Principles and rules
 
@@ -59,7 +69,8 @@ What each party learns:
 
 ## System design
 
-The mint is a part of simplex-store-service, which already sells supporter badges by card, Bitcoin, Monero and in-app purchase, and answers one-off service requests over SimpleX.
+The mint is a part of simplex-store-service, which already sells supporter badges by card, Bitcoin, Monero
+and in-app purchase, and answers one-off service requests over SimpleX.
 
 ```mermaid
 flowchart TB
