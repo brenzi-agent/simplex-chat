@@ -1,0 +1,175 @@
+# SimpleX Community Credits v1
+
+## Problem
+
+A paid service needs an account, an email address or a card on file, and links the person to what they do. People who use SimpleX Chat because it has no user identifiers have no way to pay for a service on the same terms.
+
+## User stories
+
+- **U1.** A user buys credits by card, Bitcoin or Monero on the web page, or in the app store, and the services where the credits are spent cannot learn who bought them.
+- **U2.** A user pays a SimpleX service, such as the AI chatbot, $1 at a time from inside the chat.
+- **U3.** A user approves each payment, or lets one service charge automatically up to a monthly limit.
+- **U4.** A user sees the balance, when credits expire, and what each service charged.
+- **U5.** A user is reminded before credits expire.
+- **U6.** SimpleX Chat Ltd accepts each credit once and sees its sales and redemptions only in totals.
+
+Out of scope in v1: services of other operators; settlement on a blockchain; payments between users.
+
+## Product surface
+
+![Credits screen, purchase, payment request in a chat, expiry reminder](images/1-01-screens.png)
+
+1. **Community Credits** in Settings: the balance, the date the oldest credits expire, Buy credits, Redeem code, the month's spending per service, automatic payments, the history.
+2. **Buy credits**: packs of $5, $10, $20 and $50, paid in the app store or on the web page.
+3. **Payment request** in a service's chat: Pay $1, Not now, and automatic payment for this service up to a monthly limit.
+4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
+
+## Flows
+
+- **F1, buy on the web (U1):** choose a pack on badges.simplex.chat → pay by card, Bitcoin or Monero → the page shows a code and its QR code → in the app, Community Credits → Redeem code → the credits are added to the balance.
+- **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet → "Adding credits…" → the new balance.
+- **F3, pay a service (U2, U3):** the service asks for $1 in the chat → Pay $1, or automatic payment within the limit → the service confirms the payment and its balance. Without credits, Buy credits opens.
+- **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire → expired credits leave the balance and are listed in the history.
+
+## Principles and rules
+
+| Id | Rule | Stories |
+|---|---|---|
+| R1 | A credit is worth $1. One denomination exists. | U1, U2 |
+| R2 | A credit sold in month m is accepted until the end of month m + 12. | U1, U5 |
+| R3 | The app spends its oldest credits first. | U4, U5 |
+| R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
+| R5 | The mint accepts each credit once, and only from services of SimpleX Chat Ltd. | U6 |
+| R6 | The app pays only services whose address is signed by a SimpleX key that the app holds. | U2 |
+| R7 | Every payment is approved by the user, or falls within that service's monthly limit. | U3 |
+| R8 | Requests to the mint are one-off service requests through SMP servers. | U1, U2 |
+| R9 | Credits are stored in the chat database; its export and migration preserve them. | U4 |
+| R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
+| R11 | The history of purchases and payments is kept on the device only. | U4 |
+| R12 | The mint reports sales and redemptions as totals per signing key. | U6 |
+
+What each party learns:
+
+| Party | Learns | Cannot learn |
+|---|---|---|
+| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their month | Where and when those credits are spent |
+| SimpleX Chat Ltd, as redeemer | A credit, its month and the time it is redeemed; the service it paid | Which payment it came from; the app's network address |
+| App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
+| Contacts and groups | Nothing about credits | Whether the user holds any |
+
+## System design
+
+The mint is a part of simplex-store-service, which already sells supporter badges by card, Bitcoin, Monero and in-app purchase, and answers one-off service requests over SimpleX.
+
+```mermaid
+flowchart TB
+  W["badges.simplex.chat<br/>card · BTC · XMR"] -- code --> A
+  S["App Store · Google Play"] -- receipt --> A
+  A["SimpleX app<br/>wallet in chat core"] -- "service request:<br/>blinded credits + payment" --> M
+  M["Mint: simplex-store-service<br/>SimpleX Chat Ltd · monthly signing keys"] -- "blind signatures" --> A
+  A -- "chat: credit for a payment request" --> B
+  B["SimpleX service<br/>AI chatbot"] -- "service request:<br/>redeem credit" --> M
+  M -- "redeemed or refused" --> B
+```
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Store as Store or web page
+  participant Mint
+  participant Bot as AI chatbot
+  App->>Store: pay for a pack of N
+  Store-->>App: receipt, or code from the web page
+  App->>Mint: receipt or code, and N blinded credits
+  Mint->>Mint: verify the payment once, sign with this month's key
+  Mint-->>App: N blind signatures
+  App->>App: unblind, verify, store in the wallet
+  Bot->>App: payment request, $1
+  App->>App: approval, or automatic within the limit
+  App->>Bot: one credit
+  Bot->>Bot: verify the signature with the month's public key
+  Bot->>Mint: redeem the credit
+  Mint-->>Bot: redeemed
+  Bot-->>App: paid, with the balance at this service
+```
+
+A credit's states:
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Blinded: made by the app
+  Blinded --> Held: signed
+  Held --> Sent: payment approved
+  Sent --> Redeemed: accepted by the mint
+  Sent --> Refused: spent before or expired
+  Held --> Expired: end of month m + 12
+```
+
+## Core types
+
+Names are provisional; part 3 states the full declarations.
+
+The mint's signing key of one calendar month, for RFC 9474 blind RSA signatures, and a credit in the app's wallet:
+
+```haskell
+data CreditKey = CreditKey
+  { keyMonth :: YearMonth
+  , publicKey :: RSAPublicKey
+  , acceptedUntil :: UTCTime
+  }
+
+data Credit = Credit
+  { keyMonth :: YearMonth
+  , message :: ByteString
+  , signature :: ByteString
+  }
+```
+
+The app's request to the mint, with the payment that funds it, and the mint's answer:
+
+```haskell
+data IssueCredits = IssueCredits
+  { funding :: CreditFunding
+  , blinded :: [BlindedMessage]
+  }
+
+data CreditFunding
+  = FundingCode Text
+  | FundingApple Text
+  | FundingGoogle Text Text
+  | FundingInvoice InvoiceId
+
+newtype IssuedCredits = IssuedCredits [BlindSignature]
+```
+
+The service's request in the chat, the app's payment, and the service's redemption at the mint:
+
+```haskell
+data PaymentRequest = PaymentRequest
+  { requestId :: SharedMsgId
+  , amount :: Int
+  , reason :: Text
+  }
+
+data Payment = Payment
+  { requestId :: SharedMsgId
+  , credits :: NonEmpty Credit
+  }
+
+newtype RedeemCredit = RedeemCredit Credit
+
+data RedeemResult
+  = Redeemed
+  | AlreadySpent
+  | KeyExpired
+  | BadSignature
+```
+
+The app's setting for one service contact:
+
+```haskell
+newtype AutoPay = AutoPay {monthlyLimit :: Int}
+```
+
+A credit holds no purchase reference, profile, contact or time beyond its month.
