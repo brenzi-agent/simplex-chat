@@ -14,12 +14,14 @@ People who use SimpleX Chat because it has no user identifiers cannot pay for a 
 - **U4.** A user sees the balance, when credits expire, and what each service charged.
 - **U5.** A user is reminded before credits expire.
 - **U6.** SimpleX Chat Ltd accepts each credit once and sees its sales and redemptions only in totals.
+- **U7.** A user sends credits to a contact as a gift in their chat, and the contact spends them as their own.
 
-Out of scope in v1: services of other operators; settlement on a blockchain; payments between users.
+Out of scope in v1: services of other operators; settlement on a blockchain;
+credits sent to groups or requested from contacts.
 
 ## Product surface
 
-![Credits screen, purchase, payment request in a chat, expiry reminder](images/1-01-screens.png)
+![Credits screen, purchase, payment request in a chat, expiry reminder, gift in a chat](images/1-01-screens.png)
 
 1. **Community Credits** in Settings: the balance, the date the oldest credits expire, Buy credits, Redeem code,
    the month's spending per service, automatic payments, the history.
@@ -27,6 +29,8 @@ Out of scope in v1: services of other operators; settlement on a blockchain; pay
 3. **Payment request** in a service's chat: Pay $1, Not now,
    and automatic payment for this service up to a monthly limit.
 4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
+5. **Gift** in a contact's chat: Send credits, $1, $2, $5 or $10, from the newest credits;
+   the chat shows the gift sent, and the contact's chat the gift received with its expiry date.
 
 ## Flows
 
@@ -40,6 +44,9 @@ Out of scope in v1: services of other operators; settlement on a blockchain; pay
   Without credits, Buy credits opens.
 - **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire →
   expired credits leave the balance and are listed in the history.
+- **F5, gift (U7):** in a contact's chat, Send credits → an amount → Send → "You sent $5" →
+  the contact's app exchanges the credits at the mint → "Received $5", with their expiry date,
+  or the part that the giver spent before.
 
 ## Principles and rules
 
@@ -49,23 +56,26 @@ Out of scope in v1: services of other operators; settlement on a blockchain; pay
 | R2 | A credit sold in month m is accepted until the end of month m + 12. | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
-| R5 | The mint accepts each credit once, and only from services of SimpleX Chat Ltd. | U6 |
+| R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange. | U6, U7 |
 | R6 | The app pays only services whose address is signed by a SimpleX key that the app holds. | U2 |
 | R7 | Every payment is approved by the user, or falls within that service's monthly limit. | U3 |
 | R8 | Requests to the mint are one-off service requests through SMP servers. | U1, U2 |
 | R9 | Credits are stored in the chat database; its export and migration preserve them. | U4 |
 | R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
-| R11 | The history of purchases and payments is kept on the device only. | U4 |
-| R12 | The mint reports sales and redemptions as totals per signing key. | U6 |
+| R11 | The history of purchases, payments and gifts is kept on the device only. | U4, U7 |
+| R12 | The mint reports sales, redemptions and exchanges as totals per signing key. | U6 |
+| R13 | The recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their month. | U7 |
+| R14 | A gift holds $1 to $10 of the giver's newest credits, and is sent only in a direct chat. | U7 |
 
 What each party learns:
 
 | Party | Learns | Cannot learn |
 |---|---|---|
 | SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their month | Where and when those credits are spent |
-| SimpleX Chat Ltd, as redeemer | A credit, its month and the time it is redeemed; the service it paid | Which payment it came from; the app's network address |
+| SimpleX Chat Ltd, as redeemer | A credit, its month and the time it is redeemed or exchanged; the service it paid | Which payment it came from; who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
-| Contacts and groups | Nothing about credits | Whether the user holds any |
+| The recipient of a gift | The amount and the month of the gifted credits | The giver's balance and purchases |
+| Other contacts and groups | Nothing about credits | Whether the user holds any |
 
 ## System design
 
@@ -81,6 +91,9 @@ flowchart TB
   A -- "chat: credit for a payment request" --> B
   B["SimpleX service<br/>AI chatbot"] -- "service request:<br/>redeem credit" --> M
   M -- "redeemed or refused" --> B
+  A -- "chat: gift of credits" --> C
+  C["Contact's app<br/>wallet in chat core"] -- "service request:<br/>gifted credits + blinded credits" --> M
+  M -- "blind signatures" --> C
 ```
 
 ```mermaid
@@ -104,6 +117,19 @@ sequenceDiagram
   Bot-->>App: paid, with the balance at this service
 ```
 
+```mermaid
+sequenceDiagram
+  participant Giver as Giver's app
+  participant App as Contact's app
+  participant Mint
+  Giver->>App: gift: the newest credits, $1 to $10
+  App->>App: one blinded credit per gifted credit
+  App->>Mint: gifted credits and blinded credits
+  Mint->>Mint: spend each gifted credit once, sign with the key of its month
+  Mint-->>App: blind signatures, and the credits spent before
+  App->>App: unblind, verify, store in the wallet
+```
+
 A credit's states:
 
 ```mermaid
@@ -115,6 +141,10 @@ stateDiagram-v2
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
   Held --> Expired: end of month m + 12
+  Held --> Gifted: gift sent
+  [*] --> Received: gift
+  Received --> Exchanged: new credits held
+  Received --> Refused: spent before
 ```
 
 ## Core types
@@ -175,6 +205,22 @@ data RedeemResult
   | AlreadySpent
   | KeyExpired
   | BadSignature
+```
+
+A gift in the chat, and its exchange at the mint by the recipient's app:
+
+```haskell
+newtype Gift = Gift {credits :: NonEmpty Credit}
+
+data ExchangeCredits = ExchangeCredits
+  { credits :: NonEmpty Credit
+  , blinded :: NonEmpty BlindedMessage
+  }
+
+data ExchangedCredits = ExchangedCredits
+  { results :: NonEmpty RedeemResult
+  , signatures :: [BlindSignature]
+  }
 ```
 
 The app's setting for one service contact:

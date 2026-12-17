@@ -15,7 +15,7 @@
   16 Dec 2026, plan page.
 - **D6 (Q5).** Credits are sold in packs of $5, $10, $20 and $50. 16 Dec 2026, plan page.
 - **D7 (Q4).** Unused credits are not refunded. 16 Dec 2026, plan page.
-- **D8 (Q3).** Users cannot send credits to each other in version 1. 16 Dec 2026, plan page.
+- **D8 (Q3).** A user sends credits to a contact as a gift in their chat. 16 Dec 2026, plan page.
 - **D9 (Q2).** Credits are kept only in the chat database; its export and migration preserve them.
   16 Dec 2026, plan page.
 
