@@ -31,7 +31,8 @@ credits sent to groups or requested from contacts.
    the history of every profile, filtered by profile.
 2. **Buy credits**: packs of $5, $10, $20 and $50, paid in the app store or on the web page.
 3. **Payment request** in a service's chat: Pay $1, Not now,
-   and automatic payment for this service up to a monthly limit.
+   and automatic payment for this service up to a monthly limit;
+   a payment shows "Pending" until the service confirms it (Q18).
 4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
 5. **Gift (Q3)** in a contact's chat: Send credits, $1, $2, $5, $10 or another amount up to the balance,
    from the newest credits. The giver's chat shows the gift with Withdraw until it is accepted;
@@ -45,7 +46,8 @@ credits sent to groups or requested from contacts.
 - **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet →
   "Adding credits…" → the new balance.
 - **F3, pay a service (U2, U3):** the service asks for $1 in the chat →
-  Pay $1, or automatic payment within the limit → the service confirms the payment and its balance.
+  Pay $1, or automatic payment within the limit → "Pending" (Q18) →
+  the service confirms the payment and its balance.
   Without credits, Buy credits opens.
 - **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire →
   expired credits leave the balance and are listed in the history.
@@ -70,12 +72,12 @@ credits sent to groups or requested from contacts.
 | R8 | Requests to the mint are one-off service requests through SMP servers. | U1, U2 |
 | R9 | Credits are stored in the chat database; its export and migration preserve them. | U4 |
 | R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
-| R11 | The history of purchases, payments and gifts is kept on the device only. | U4, U7 |
+| R11 | The history of purchases, payments and gifts (Q3) is kept on the device only. | U4, U7 |
 | R12 | The mint reports sales, redemptions and exchanges as totals per signing key. | U6 |
 | R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their quarter. | U7 |
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
-| R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts of every profile, hidden profiles included, and is filtered by profile. | U4 |
+| R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, and is filtered by profile. | U4 |
 
 What each party learns:
 
@@ -90,17 +92,17 @@ What each party learns:
 
 ## Threat model
 
-| Party | Prevented | Remains |
-|---|---|---|
-| SimpleX Chat Ltd, as seller and mint | A spent credit linked to its purchase (R4); a credit seen before it is spent; who gives credits to whom (R13); a payment without the user's approval (R7) | A spent credit names its key quarter (D21); timing, while sales are few; credits refused, though not those of a chosen user (D1) |
-| The AI chatbot | A payment beyond $1 a request without approval or the monthly limit (R7) | Its contacts' payments and their key quarters; with the sales records, the narrowing of the row above |
-| An impostor service | A payment to a contact whose certificate does not name the short link the user connected through (D13, D17) | A stolen authority key, until an app release replaces it |
-| A contact, as giver or recipient (Q3) | The recipient's spending followed after the exchange (R13); a payment request (D13) | Credits spent by the giver before Accept, or exchanged by the recipient after Decline (R15); the amount and key quarters of a gift |
-| A buyer in bad faith | A second spend (R5); a second purchase from one store transaction or code; an expiry extended by an exchange | A store refund after spending, at most $50 a purchase (D6, D7) |
-| SMP servers and network observers | Payments, gifts and requests to the mint read or attributed (R8) | The traffic of any SimpleX message |
-| App stores and payment processors | How the credits are spent | That an account bought credits |
-| A person with the device or its export | Credits read from the database without its passphrase | Credits in an open database (D9); the history of hidden profiles (D14) |
-| A quantum computer | A spent credit linked to its purchase (R4) | A forgery for a key still accepted (D16, R2) |
+| Party | Cannot |
+|---|---|
+| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase (R4); see a credit before it is spent (R4); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) |
+| The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7) |
+| A contact presenting another service's profile | Receive a payment: the app pays only a contact whose certificate names the short link the user connected through (D13, D17) |
+| A contact, as giver or recipient (Q3) | Follow the recipient's spending after the exchange (R13); request a payment (D13) |
+| A buyer | Spend a credit twice (R5); fund two purchases with one store transaction or code; extend a credit's expiry by an exchange (R13, Q3) |
+| SMP servers and network observers | Read or attribute payments, gifts and requests to the mint (R8) |
+| App stores and payment processors | See how the credits are spent |
+| A person with the device or its export | Read credits from the database without its passphrase (D9) |
+| A quantum computer | Link a spent credit to its purchase (R4) |
 
 ## System design
 
@@ -178,9 +180,11 @@ stateDiagram-v2
   direction LR
   [*] --> Blinded: made by the app
   Blinded --> Held: signed
-  Held --> Sent: payment approved
+  Held --> Sent: payment approved, shown as pending (Q18)
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
+  Sent --> Held: not requested by the service
+  Sent --> Unconfirmed: no result by the end of quarter q + 4
   Held --> Expired: end of quarter q + 4
   Held --> Gifted: gift sent
   Gifted --> Given: accepted
@@ -215,15 +219,14 @@ The app's request to the mint, with the payment that funds it, and the mint's an
 
 ```haskell
 data IssueCredits = IssueCredits
-  { funding :: CreditFunding
+  { keyQuarter :: Quarter
+  , funding :: CreditFunding
   , blinded :: [BlindedMessage]
   }
 
 data CreditFunding
   = FundingCode Text
-  | FundingApple Text
-  | FundingGoogle Text Text
-  | FundingInvoice InvoiceId
+  | FundingStore StorePayment
 
 newtype IssuedCredits = IssuedCredits [BlindSignature]
 ```
@@ -242,13 +245,17 @@ data Payment = Payment
   , credits :: NonEmpty Credit
   }
 
-newtype RedeemCredit = RedeemCredit Credit
+data RedeemCredits = RedeemCredits
+  { requestRef :: ByteString
+  , credits :: NonEmpty Credit
+  }
 
 data RedeemResult
   = Redeemed
   | AlreadySpent
   | KeyExpired
   | BadSignature
+  | NotRequested
 ```
 
 Gifts (Q3): a gift in the chat, its further parts when it exceeds one message, its status,
