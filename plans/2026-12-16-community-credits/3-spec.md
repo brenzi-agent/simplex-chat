@@ -19,7 +19,7 @@ as RFC 9474 §7.3 requires of the Deterministic variants.
 New module `Simplex.Chat.Credits.BlindRSA`, on crypton 2.3 (simplex-chat.cabal:389):
 EMSA-PSS encoding with SHA-384, MGF1 of `Crypto.PubKey.MaskGenFunction`,
 modular arithmetic of `Crypto.Number.ModArithmetic`, I2OSP and OS2IP of `Crypto.Number.Serialize`.
-crypton signs PSS only over a message that it hashes itself, so blinding and finalization are written in this module.
+The module writes blinding, blind signing and finalization on these primitives.
 
 ```haskell
 newtype CreditPublicKey = CreditPublicKey RSA.PublicKey
@@ -37,7 +37,8 @@ finalize :: CreditPublicKey -> CreditMessage -> BlindInverse -> BlindSignature -
 verifyCredit :: CreditPublicKey -> CreditMessage -> CreditSignature -> Bool
 ```
 
-- A message is 32 bytes; a blinded message, a blind signature and a signature are 256 bytes.
+- A message is 32 bytes; a blinded message, a blind signature and a signature are as long as the key's modulus,
+  256 bytes for the keys of D16. Lengths are read from the key, as the RFC 9474 test vectors use a longer modulus.
 - `BlindInverse` is r⁻¹ mod n, kept by the app until its signature arrives.
 - `blindSign` verifies its result before returning it, as RFC 9474 §4.3 requires.
 - `finalize` verifies the unblinded signature, so every stored credit verifies.
@@ -59,18 +60,20 @@ creditAcceptedUntil :: Quarter -> UTCTime
 - `creditAcceptedUntil q` is the end of quarter q + 4, UTC (R2):
   midnight after `periodLastDay (addQuarters 4 q)`.
 
-The public keys of 9 quarters are compiled into core, in a new module `Simplex.Chat.Credits.Keys`,
+The public keys of 13 quarters are compiled into core, in a new module `Simplex.Chat.Credits.Keys`,
 and passed in a new `ChatConfig` field beside `badgePublicKeys` (Controller.hs:150, Chat.hs:63-74):
 
 ```haskell
 creditPublicKeys :: Map Quarter CreditPublicKey
 ```
 
-- Keys compiled into the app give every user the same key for a quarter.
-  A key delivered by the mint at purchase could differ between users and identify a user at redemption (R4).
-- Each release holds the keys of its quarter and the 8 quarters after it, at least the 24 months of D15,
-  as the apps hold eight badge issuer keys ahead of their use.
-  An app without a key for the current quarter cannot buy credits; the credits it holds stay spendable.
+- Keys compiled into the app give every user the same key for a quarter (R4).
+- A release of quarter r holds the keys of quarters r − 4 to r + 8:
+  r to r + 8 cover the 24 months from the release (D15),
+  and r − 4 to r − 1 verify the credits sold before the release and still accepted (R2),
+  for the bot's verification (§3.2), the mint's startup check (§6) and, in step 6, a gift's recipient.
+- An app without a key for the current quarter cannot buy credits; the credits it holds stay spendable.
+- The app counts a credit as expired one hour before `creditAcceptedUntil` of its quarter and does not spend it then.
 
 ### 1.3 Service certificates (D13)
 
@@ -84,14 +87,17 @@ serviceAuthorityKeys :: Map Int C.PublicKeyEd25519
 ```
 
 - `serviceAuthorityKeys` is a new `ChatConfig` field beside `badgePublicKeys`.
-- The signature covers `strEncode (Str "simplex_service_v1", ct, srv, linkKey)` of the service's short contact link,
-  the payload shape of `verifyDomainProof` (Commands.hs:5428-5435), so one signature names one address.
-- The certificate is a new optional field `serviceCert :: Maybe ServiceCertificate`
-  of `Profile` (Types.hs:734) and `LocalProfile` (Types.hs:823), beside `badge` and `contactDomain`.
-- A contact is a SimpleX service when its certificate verifies over the short link the user connected through,
+- The signature covers `strEncode (Str "simplex_service_v1", ct, keyHash, linkKey)` of the service's short contact link
+  `CSLContact _ ct srv linkKey` (simplexmq Agent/Protocol.hs:1622), with `keyHash` of `srv`, its hosts and port excluded
+  (Agent/Protocol.hs:1739), the payload shape of `verifyDomainProof` (Commands.hs:5428-5435).
+  One certificate names one address.
+- The certificates are a new field `serviceCerts :: [ServiceCertificate]` of `Profile` (Types.hs:734)
+  and `LocalProfile` (Types.hs:823), beside `badge` and `contactDomain`, read as `[]` when omitted.
+  A service keeps the certificates of its earlier addresses in the list.
+- A contact is a SimpleX service when one of its certificates verifies over the short link the user connected through,
   `connLinkToConnect` of `PreparedContact` (Commands.hs:2510), stored at the contact's creation
   (`conn_short_link_to_connect`, Store/Shared.hs:435).
-  The check reads nothing from the network: the signed payload consists of the link's own parts.
+  The check uses only the parts of that link.
 - A contact without that link, made from a group (Store/Groups.hs:3295, 3388) or through a full link, is not paid:
   its payment request item shows "Connect through <the service's name> to pay" (D17).
 - Older clients ignore the field, as the JSON decoding of `Profile` ignores unknown fields.
@@ -114,10 +120,16 @@ data RedeemResult
   | RRAlreadySpent
   | RRKeyExpired
   | RRBadSignature
+  | RRNotRequested
+
+newtype RedeemRequestRef = RedeemRequestRef ByteString
 ```
 
 - `CFStore` takes `SPApple` and `SPGoogle`; the mint answers `SPInvoice` and `SPReceipt` with `bad_request`.
 - `CreditCode` is built only by `parseCreditCode` and `randomCreditCode`, as `BadgeCode` is.
+- `RRNotRequested` is answered by a bot core only, in `x.pay.result`, for a credit beyond the request's amount (§1.5).
+- `RedeemRequestRef` is 16 random bytes, generated by the bot core for one `x.pay` (§3.2).
+- `StoreServiceErrorCode` (Badges/Types.hs:234) gets `STEKeyQuarter`, `key_quarter` (§2.4).
 
 ### 1.5 Payments and gifts in the chat
 
@@ -133,8 +145,40 @@ XPayResult :: {msgId :: SharedMsgId, results :: NonEmpty RedeemResult} -> ChatMs
 - `XPay` and `XPayResult` are new events of `ChatMsgEvent` (Protocol.hs:484), `x.pay` and `x.pay.result`.
 - The request is message content, so it is a chat item, and a client without the tag shows its text
   as `MCUnknown` (Protocol.hs:822).
-- The payment is an event, not content: content can be forwarded and quoted, and a credit is spent once.
+- The payment is an event, `x.pay`, sent once per request item.
 - `msgId` of both events is the shared message ID of the request item.
+- The app pays a request item only when it was received in a direct chat from a verified service,
+  is not forwarded, and has `amount` 1; another request item shows "Not payable".
+- An update of a request item (`x.msg.update`) is ignored.
+- `x.pay` holds `amount` credits. The bot core redeems the first `amount` credits of an `x.pay` for a request it sent
+  and answers `RRNotRequested` for the others, and for every credit of an `x.pay` for another `msgId`;
+  the app returns credits answered `RRNotRequested` to `held`.
+
+The state of the payments of a chat, read by the apps when a chat opens (§4.4):
+
+```haskell
+data ChatPayment = ChatPayment
+  { requestItemId :: ChatItemId,
+    amount :: Int,
+    automatic :: Bool,
+    status :: PaymentStatus
+  }
+
+data PaymentStatus
+  = PSPending
+  | PSPaid
+  | PSRefused
+  | PSUnconfirmed
+
+data ServicePayability
+  = SPPayable
+  | SPNotVerified
+  | SPConnectThroughLink
+```
+
+- `PaymentStatus` and `ServicePayability` are enumerations encoded by `enumJSON` with their prefixes dropped.
+- `SPConnectThroughLink` is a contact made without a short link whose profile holds certificates (D17);
+  `SPNotVerified` is any other contact whose certificates fail over its short link, or whose profile lacks them.
 
 Step 6, gifts:
 
@@ -183,24 +227,41 @@ CIRcvGift :: CIGiftStatus -> Int -> Maybe Int -> CIContent 'MDRcv
 ### 2.1 A credit in the app
 
 ```
-state      stored as                        next
-blinded    credit_blinds row                held, when its signature is finalized
-held       credits.status = 'held'          sent, when a payment is approved
-                                            gifted, when a gift is sent
-                                            expired, computed: now > creditAcceptedUntil keyQuarter
-sent       credits.status = 'sent'          redeemed or refused, by x.pay.result
-gifted     credits.status = 'gifted'        given, by x.gift.status accepted
-                                            exchanged or given, by the giver's exchange after a decline or withdrawal
-offered    credits.status = 'offered'       exchanged or refused, by the recipient's exchange after Accept
-                                            declined, when the recipient declines
-                                            refused, by x.gift.status withdrawn
-redeemed   credits.status = 'redeemed'      —
-given      credits.status = 'given'         —
-exchanged  credits.status = 'exchanged'     —
-declined   credits.status = 'declined'      —
-refused    credits.status = 'refused'       —
+state        stored as                        next
+blinded      credit_blinds row                held, when its signature is finalized
+held         credits.status = 'held'          sent, when a payment is approved
+                                              gifted, when a gift is sent
+                                              expired, computed: now > creditAcceptedUntil keyQuarter − 1 hour
+sent         credits.status = 'sent'          redeemed or refused, by x.pay.result
+                                              held, by x.pay.result RRNotRequested
+                                              unconfirmed, at creditAcceptedUntil keyQuarter without x.pay.result
+gifted       credits.status = 'gifted'        given, by x.gift.status accepted
+                                              exchanged or given, by the giver's exchange after a decline or withdrawal
+offered      credits.status = 'offered'       exchanged or refused, by the recipient's exchange after Accept
+                                              declined, when the recipient declines
+                                              refused, by x.gift.status withdrawn
+redeemed     credits.status = 'redeemed'      —
+unconfirmed  credits.status = 'unconfirmed'   —
+given        credits.status = 'given'         —
+exchanged    credits.status = 'exchanged'     —
+declined     credits.status = 'declined'      —
+refused      credits.status = 'refused'       —
 ```
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> blinded
+  blinded --> held: finalized
+  held --> sent: payment approved, claimed atomically
+  sent --> redeemed: RRRedeemed
+  sent --> refused: RRAlreadySpent, RRKeyExpired, RRBadSignature
+  sent --> held: RRNotRequested
+  sent --> unconfirmed: quarter's acceptance ended without a result
+  held --> expired: computed, one hour before the end
+```
+
+- The balance is the number of `held` credits not expired; `sent` credits are shown as pending.
 - The states `gifted`, `offered`, `given`, `exchanged` and `declined` are added in step 6.
 - An offered credit is a credit of a received gift.
 - An exchange answers `RRRedeemed` for a credit it spends: the credit becomes `exchanged`,
@@ -218,6 +279,17 @@ declined   CIGSDeclined     —
 withdrawn  CIGSWithdrawn    —
 ```
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> receiving: recipient, first part
+  [*] --> offered: giver, sent
+  receiving --> offered: all parts held
+  offered --> accepted: Accept, or x.gift.status accepted
+  offered --> declined: Decline, or x.gift.status declined
+  offered --> withdrawn: Withdraw, or x.gift.status withdrawn before Accept
+```
+
 - The giver's item is `CIGSOffered` from sending; the recipient's item starts as `CIGSReceiving`.
 - Accept and Decline are offered on the recipient's item in `CIGSOffered`; Withdraw on the giver's item in it.
 - Withdraw sends `x.gift.status` withdrawn after the giver's exchange obtained at least one credit.
@@ -229,15 +301,45 @@ withdrawn  CIGSWithdrawn    —
 ### 2.3 A purchase in the app
 
 ```
-state     condition                                   next
-stashed   keys, funding and batch 1 stored            issuing, refused
-issuing   signed < total                              issuing, complete
-complete  signed = total                              —
-refused   code_invalid, code_used, receipt_invalid …  —
+state     condition                                         next
+stashed   key quarter, keys, funding and batch 1 stored     issuing, refused, stashed again
+issuing   signed < total                                    issuing, complete
+complete  signed = total                                    —
+refused   a final code                                      —
 ```
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> stashed: APIPurchaseCredits or APIRedeemCreditCode
+  stashed --> issuing: first batch signed
+  stashed --> stashed: key_quarter, batch 1 blinded again with the current quarter
+  issuing --> issuing: next batch signed
+  issuing --> complete: signed = total
+  stashed --> refused: final code
+  issuing --> refused: final code
+```
+
+The credits worker (§6) runs each `stashed` or `issuing` purchase until it is `complete` or `refused`:
+
+```
+on start, and when signalled:
+  for each purchase in stashed or issuing:
+    send the next batch
+    reply signatures   → finalize with the key of the purchase's quarter, store credits, store the next batch
+    error key_quarter  → new messages blinded with the current quarter's key, batch 1 stored, state stashed
+    transient error    → keep the state, retry after the interval, or after retryAfter when given
+    final code         → state refused, failure = the code
+transient: payment_pending, provider_unavailable, rate_limited, internal, a timeout, a network error
+final:     code_invalid, code_used, code_expired, receipt_invalid, receipt_used, test_purchase,
+           product_unavailable, payment_not_entitled, unknown_purchase_key, bad_request, unsupported_version
+```
+
+- A signature that fails `finalize` with the requested quarter's key keeps the purchase `issuing`,
+  and the batch is retried.
 - On completion, the app finishes the App Store transaction or consumes the Play purchase.
-- On refusal, the app finishes the store transaction as for badges (BadgeStore.swift:565-568).
+- On refusal with `receipt_invalid`, `receipt_used`, `test_purchase` or `product_unavailable`,
+  the app finishes the store transaction, as for badges (BadgeStore.swift:335-342, 565-568).
 - Step 6: an exchange is a purchase funded by at most 12 credits of one gift and one key quarter (§3.3),
   offered credits for the recipient and gifted credits for the giver, complete after one request;
   `total` is the number of its credits answered `RRRedeemed`.
@@ -246,15 +348,71 @@ refused   code_invalid, code_used, receipt_invalid …  —
 
 ```
 state     condition                               next
-absent    purchase key unknown                    open, at the first IssueCredits with valid funding
+absent    purchase key unknown                    open, at the first IssueCredits with valid funding and quarter
 open      issued < credits                        open, complete
 complete  issued = credits                        —
 ```
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> absent
+  absent --> open: first IssueCredits, funding verified, quarter accepted
+  absent --> absent: key_quarter or a funding error
+  open --> open: next batch signed with the purchase's quarter
+  open --> complete: issued = credits
+```
+
+- The first `IssueCredits` of a purchase names its `keyQuarter`. The mint accepts the current quarter,
+  the previous one until 24 hours after the boundary, and the next one from 24 hours before it;
+  another quarter is answered `key_quarter`. The accepted quarter is stored with the purchase,
+  and every batch of the purchase is signed with its key.
 - A repeated batch is answered from the stored signatures, also for a complete purchase.
 - Step 6: an exchange is a purchase without `payment_id` and `credit_code_id`, complete at its first request;
   its credits are the gifted credits that it spends, and they are signed with the key of their quarter.
-- A spend is a row of `credit_spends`; a second spend of one message is refused by its primary key.
+- A spend is a row of `credit_spends`; a second spend of one message is refused by its primary key,
+  and a repeated redemption with the same redeemer key and request reference is answered `RRRedeemed` (§3.2).
+
+### 2.5 A payment in the app
+
+```
+state        credit_payments.status   next
+pending      'pending'                paid or refused, by x.pay.result; unconfirmed, at the end of its credits' acceptance
+paid         'paid'                   —
+refused      'refused'                —
+unconfirmed  'unconfirmed'            —
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> pending: Pay, or automatic payment within the limit
+  pending --> paid: x.pay.result, every credit RRRedeemed
+  pending --> refused: x.pay.result, a credit refused
+  pending --> unconfirmed: acceptance of its credits ended without a result
+```
+
+- A payment claims its credits and checks the monthly limit in one transaction:
+  on PostgreSQL by `UPDATE credits … WHERE credit_id IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING`,
+  on SQLite in one write transaction.
+- The monthly limit counts the payments of the contact in the current calendar month, UTC.
+- A payment of a request item exists once, by the unique index of `credit_payments` (§5.2).
+
+### 2.6 A redemption in the bot core
+
+```
+state     credit_redemptions.status   next
+pending   'pending'                   done, when the mint answers; pending, on a transient error
+done      'done'                      —
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> pending: x.pay stored
+  pending --> pending: transient error, retried with the same request reference
+  pending --> done: CreditsRedeemed, x.pay.result sent, CEvtCreditsPaid
+```
 
 ## 3. Flows
 
@@ -264,18 +422,24 @@ complete  issued = credits                        —
 sequenceDiagram
   participant App
   participant Mint as Mint (store service)
-  App->>App: purchase key, batch 1 of blinded messages stored
-  App->>Mint: IssueCredits {funding, firstIndex = 0, blinded 0..11}, signed by the purchase key
-  Mint->>Mint: verify funding, insert purchase, sign with this quarter's key, store
-  Mint-->>App: CreditSignatures {keyQuarter, total, firstIndex, signatures}
-  App->>App: finalize, verify, insert credits, store the next batch
-  App->>Mint: IssueCredits {firstIndex = 12, blinded 12..27}
-  Mint-->>App: CreditSignatures
-  App->>App: complete, finish or consume the store purchase
+  App->>App: APIPurchaseCredits answered at once, purchase stashed: quarter q, purchase key, batch 1 blinded with q
+  App->>Mint: IssueCredits {keyQuarter = q, funding, firstIndex = 0, blinded 0..7}, signed by the purchase key
+  alt q accepted
+    Mint->>Mint: verify funding, insert the purchase with q, sign with q's key, store
+    Mint-->>App: CreditSignatures {keyQuarter = q, total, firstIndex, signatures}
+    App->>App: finalize with q's key, insert credits, store the next batch, CEvtCreditPurchaseUpdated
+    App->>Mint: IssueCredits {firstIndex = 8, blinded 8..23}
+    Mint-->>App: CreditSignatures
+    App->>App: complete, finish or consume the store purchase, CEvtCreditPurchaseUpdated
+  else q outside the mint's window
+    Mint-->>App: error key_quarter
+    App->>App: batch 1 blinded again with the current quarter, stashed, sent again by the worker
+  end
 ```
 
 - A batch repeated after a lost reply is answered from `credit_issuances`, and nothing is written.
 - A batch with other blinded messages at stored indices is answered `bad_request`.
+- `keyQuarter` of later batches is ignored: the purchase's stored quarter signs them.
 
 ### 3.2 Paying
 
@@ -286,17 +450,23 @@ sequenceDiagram
   participant Mint
   Bot->>App: x.msg.new MCPayRequest {amount = 1}
   App->>App: certificate verified, approval or automatic payment within the limit
-  App->>Bot: x.pay {msgId, the oldest held credit}
-  Bot->>Bot: verifyCredit with creditPublicKeys
-  Bot->>Mint: RedeemCredits {credits}, signed by the redeemer key
-  Mint->>Mint: key quarter accepted, signature verified, credit_spends row inserted
+  App->>App: the oldest held credit claimed, sent, payment pending
+  App->>Bot: x.pay {msgId, credits}
+  Bot->>Bot: Subscriber: verifyCredit with creditPublicKeys, redemption pending with a new request reference
+  Bot->>Mint: worker: RedeemCredits {requestRef, credits}, signed by the redeemer key
+  Mint->>Mint: key quarter accepted, signature verified, credit_spends row inserted with the reference
   Mint-->>Bot: CreditsRedeemed {results}
   Bot->>App: x.pay.result {msgId, results}
-  Bot->>Bot: CEvtCreditsPaid to the bot's code
+  Bot->>Bot: redemption done, CEvtCreditsPaid to the bot's code
+  App->>App: credits redeemed or refused, payment paid or refused
 ```
 
-The core of a bot whose config holds a redeemer key processes `x.pay` itself (§4.4),
-so the bot's code sends the request and receives `CEvtCreditsPaid`.
+- The core of a bot that holds a redeemer key (§4.4) processes `x.pay` itself,
+  so the bot's code sends the request and receives `CEvtCreditsPaid`.
+- The Subscriber stores the redemption and signals the credits worker (§6); the worker sends it to the mint,
+  so event processing continues while the request runs.
+- After a timeout or another transient error, the worker sends the redemption again with the same request reference,
+  also after a restart, and the mint answers it from its spends.
 
 ### 3.3 Gifting, step 6
 
@@ -356,11 +526,15 @@ with new alternatives of `StoreServiceCommand` (StoreService.hs:78) and `StoreSe
 
 ```haskell
 STCIssueCredits
-  { funding :: Maybe CreditFunding,
+  { keyQuarter :: Quarter,
+    funding :: Maybe CreditFunding,
     firstIndex :: Word8,
     blinded :: NonEmpty BlindedMessage
   }
-STCRedeemCredits {credits :: NonEmpty Credit}
+STCRedeemCredits
+  { requestRef :: RedeemRequestRef,
+    credits :: NonEmpty Credit
+  }
 
 STPCreditSignatures
   { keyQuarter :: Quarter,
@@ -371,16 +545,22 @@ STPCreditSignatures
 STPCreditsRedeemed {results :: NonEmpty RedeemResult}
 ```
 
-- `funding` is required while the purchase key is unknown to the mint, and ignored after.
-- A request with `funding` holds at most 12 blinded messages, a request without it at most 16,
+- `funding` and `keyQuarter` are read while the purchase key is unknown to the mint, and ignored after (§2.4).
+- A request with `funding` holds at most 8 blinded messages, a request without it at most 16,
   and a redemption at most 16 credits (§4.3).
+- A redemption whose `credit_spends` rows hold the same redeemer key and `requestRef` is answered `RRRedeemed`
+  for those credits; a credit spent with another key or reference is answered `RRAlreadySpent`.
 - The envelope's `purchaseKey` is the request's signing key, which the agent verifies
   (simplexmq plans/2026-07-24-signed-service-requests.md):
   a purchase key for `STCIssueCredits`, a redeemer key for `STCRedeemCredits`.
   The dispatch already refuses a `purchaseKey` other than the verified key (Service.hs:707-709).
 - `STCRedeemCredits` is answered only for a key listed in `[credits] redeemer_keys`; other keys get `bad_request` (R5).
 - Errors reuse `StoreServiceErrorCode`: `product_unavailable` for a store product without a pack,
-  and `code_invalid`, `code_used` and `code_expired` for credit codes as for badge codes.
+  and `code_invalid`, `code_used` and `code_expired` for credit codes as for badge codes;
+  `key_quarter` is new (§2.4). The transient and final codes are those of §2.3.
+- The badge purchase paths answer `product_unavailable` for a `StoreCredits` product (Service.hs:863-865).
+- docs/protocol/badges-rpc.md and badges-rpc.schema.json describe the new commands, responses and code,
+  as tests/BadgeTests.hs:1209 checks the service's JSON against the schema.
 
 Step 6: `currentStoreServiceVersion` 2 → 3, or 2 when step 6 is merged before the mint of step 2 is deployed:
 
@@ -414,15 +594,19 @@ encrypted into at most `e2eEncConnInfoLength PQSupportOn = 11106` bytes (simplex
 item                               bytes in JSON
 blinded message or signature       347: 344 of base64, quotes and a comma
 credit                             441: the quarter, 44 of base64 message, 344 of base64 signature, field names
-request with funding, 12 blinded   4,164, beside an App Store JWS of up to about 5 KB
+request with funding, 8 blinded    2,776, beside an App Store JWS of up to about 6 KB with its certificate chain
 request without funding, 16        5,552
-reply of 16 signatures             5,552, within 13,618 (Agent/Protocol.hs:352-356)
-redemption of 16 credits           7,056
+reply of 16 signatures             5,552, within 11,106: a reply is stored as a confirmation (Agent.hs:4470-4479)
+redemption of 16 credits           about 7,100, with its request reference
 exchange of 12 credits             9,456: 12 credits and 12 blinded messages; step 6
 x.gift or x.gift.part of 25        11,025, within 13,380 (Protocol.hs:1011-1012, Internal.hs:2640); step 6
 ```
 
-- A $50 pack takes four requests: 12, 16, 16 and 6 blinded messages.
+- Each request also holds the reply queue and the request signature (Agent.hs:1843-1848),
+  and its payload is sent without compression (Commands.hs:6573).
+- A $50 pack takes four requests: 8, 16, 16 and 10 blinded messages.
+- The test of R8 sends a funded request with an App Store JWS of the size of the store's test fixtures
+  and 8 blinded messages.
 - Step 6: a gift of $50 takes two messages, and its exchange at least five requests,
   one per key quarter and 12 credits.
   Chat messages are sent compressed only beyond the limit (`compressToLimit`, Internal.hs:2557-2561),
@@ -433,14 +617,65 @@ x.gift or x.gift.part of 25        11,025, within 13,380 (Protocol.hs:1011-1012,
 App:
 
 ```
-APIGetCredits {historyUserId :: Maybe UserId}                → CRCredits {balance, oldestExpiry, history}
-APIRedeemCreditCode {userId, code}                           → CRCredits
-APIPurchaseCredits {userId, payment :: ServicePayment}       → CRCredits
-APIPayRequest {userId, contactId, requestItemId}             → CRCreditsPaid
-APISetContactAutoPay {contactId, monthlyLimit :: Maybe Int}  → CRContactAutoPaySet
+APIGetCredits {historyUserId :: Maybe UserId}                → CRCredits {credits :: CreditsState}
+APIRedeemCreditCode {userId, code}                           → CRCreditPurchase {purchase :: CreditPurchase}
+APIPurchaseCredits {userId, payment :: ServicePayment}       → CRCreditPurchase {purchase :: CreditPurchase}
+APIPayRequest {userId, contactId, requestItemId}             → CRCreditsPaid {payment :: ChatPayment}
+APISetContactAutoPay {contactId, monthlyLimit :: Maybe Int}  → CRContactAutoPaySet {contact :: Contact, autoPay :: Maybe AutoPay}
+APIGetChatPayments {contactId}                               → CRChatPayments {payable :: ServicePayability, payments :: [ChatPayment]}
+APIDismissCreditReminder {keyQuarter :: Quarter, days :: Int} → CRCmdOk
+CEvtCreditPurchaseUpdated {purchase :: CreditPurchase}
 CEvtPayRequested {user, contact, chatItem, autoPaid :: Bool}
-CEvtPayResult {user, contact, requestItemId, results}
+CEvtPayResult {user, contact, payment :: ChatPayment}
 ```
+
+```haskell
+data CreditsState = CreditsState
+  { balance :: Int,
+    oldestExpiry :: Maybe UTCTime,
+    reminder :: Maybe CreditReminder,
+    spentThisMonth :: [ServiceSpending],
+    autoPayments :: [AutoPayment],
+    history :: [CreditHistoryEntry]
+  }
+
+data CreditReminder = CreditReminder {keyQuarter :: Quarter, days :: Int, credits :: Int, expiresAt :: UTCTime}
+
+data ServiceSpending = ServiceSpending {userId :: UserId, contactId :: ContactId, amount :: Int}
+
+newtype AutoPay = AutoPay {monthlyLimit :: Int}
+
+data AutoPayment = AutoPayment {userId :: UserId, contactId :: ContactId, monthlyLimit :: Int, spentThisMonth :: Int}
+
+data CreditPurchase = CreditPurchase
+  { purchaseId :: Int64,
+    userId :: Maybe UserId,
+    funding :: CreditFundingKind,
+    credits :: Maybe Int,
+    signed :: Int,
+    status :: CreditPurchaseStatus,
+    failure :: Maybe StoreServiceErrorCode,
+    createdAt :: UTCTime
+  }
+
+data CreditFundingKind = CFKCode | CFKAppStore | CFKPlay
+
+data CreditPurchaseStatus = CPSStashed | CPSIssuing | CPSComplete | CPSRefused
+
+data CreditHistoryEntry
+  = CHEPurchase {purchase :: CreditPurchase}
+  | CHEPayment {userId :: UserId, contactId :: Maybe ContactId, payment :: ChatPayment, createdAt :: UTCTime}
+  | CHEExpired {keyQuarter :: Quarter, credits :: Int, expiredAt :: UTCTime}
+```
+
+- `spentThisMonth` and `AutoPayment.spentThisMonth` count the payments of the current calendar month, UTC (§2.5).
+- `CHEExpired` lists the held credits of each quarter whose acceptance ended (F4).
+- `reminder` is the reminder of the oldest held credits 30 or 7 days before they expire,
+  unless it was dismissed by `APIDismissCreditReminder` (§5.2); the apps show it as a banner in the chat list (R10),
+  read at start and when the chat list is shown.
+- `APIPurchaseCredits` and `APIRedeemCreditCode` answer once the purchase is stashed;
+  the credits worker sends its requests, and `CEvtCreditPurchaseUpdated` reports each change of the purchase.
+- `APIGetChatPayments` gives the state of the request items of a chat after a reload (§1.5).
 
 Step 6:
 
@@ -460,14 +695,19 @@ APIUpdateGift {contactId, chatItemId, status :: GiftStatus}  → CRChatItemUpdat
   and its parts, status and exchange as `CEvtChatItemUpdated` (Controller.hs:996, 998);
   `APISendGift` answers with `CRNewChatItems` and `APIUpdateGift` with `CRChatItemUpdated` (Controller.hs:862-863).
 
-Bot core, with a new `ChatConfig` field `creditRedeemerKey :: Maybe C.PrivateKeyEd25519`:
+Bot core:
 
 ```
+APISetCreditRedeemerKey {redeemerKey :: Maybe C.PrivateKeyEd25519}   → CRCmdOk
 CEvtCreditsPaid {user, contact, requestMsgId :: SharedMsgId, paid :: Int, refused :: [RedeemResult]}
 ```
 
-Redemption is a service request to `storeServiceAddress` (Chat.hs:74) by `sendServiceRequestTo` (Commands.hs:6565),
-signed with the redeemer key.
+- The redeemer key is a `TVar (Maybe C.PrivateKeyEd25519)` of `ChatController`, initialized from a new `ChatConfig`
+  field `creditRedeemerKey` and set by `APISetCreditRedeemerKey`, as `SetFilesFolder` sets `filesFolder`
+  (Commands.hs:656-659). Bots of the Node.js and Python libraries, which start with `defaultMobileConfig`
+  (Mobile.hs:332-337), send the command after starting the chat.
+- Redemption is a service request to `storeServiceAddress` (Chat.hs:74) by `sendServiceRequestTo` (Commands.hs:6565),
+  signed with the redeemer key.
 
 ### 4.5 Tooling for keys and certificates
 
@@ -481,7 +721,8 @@ simplex-chat service certify --authority-idx I --secret S --link L
 
 - `credits keygen` prints the private keys for the mint's key file and the public keys for `Simplex.Chat.Credits.Keys`.
 - `service keygen` prints an Ed25519 key pair, for an authority or a redeemer.
-- `service certify` prints the `ServiceCertificate` of a short link.
+- `service certify` prints the `ServiceCertificate` of a short link, signed over the payload of §1.3.
+- apps/simplex-chat/Main.hs:13 dispatches `credits` and `service` beside `badge`.
 
 ### 4.6 Packs and store products
 
@@ -496,7 +737,7 @@ CREDITS_20_01    credits_20_01    20
 CREDITS_50_01    credits_50_01    50
 ```
 
-- App Store: consumables, created new under the expiring-consumables entitlement (D11).
+- App Store: consumables that expire (D11).
   The app finishes a transaction once its purchase is complete.
 - Play: consumables. The mint acknowledges a purchase when it verifies it, as for badges
   (apps/simplex-store-service/README.md, "Store purchases").
@@ -547,7 +788,6 @@ CREATE TABLE @credit_issuances(
   credit_index SMALLINT NOT NULL,
   blinded BYTEA NOT NULL,
   blind_signature BYTEA NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL,
   PRIMARY KEY(credit_purchase_id, credit_index)
 );
 
@@ -555,23 +795,24 @@ CREATE TABLE @credit_spends(
   key_quarter TEXT NOT NULL,
   message_hash BYTEA NOT NULL,
   spent_by BYTEA NOT NULL,
-  spent_at TIMESTAMPTZ NOT NULL,
+  request_ref BYTEA NOT NULL,
   PRIMARY KEY(key_quarter, message_hash)
 );
 ```
 
-- A purchase is funded by its `payment_id` or its `credit_code_id`.
-- `credit_spends.spent_by` is the redeemer key of a redemption.
-- Step 6 adds no mint table: an exchange is a purchase with neither `payment_id` nor `credit_code_id`,
-  and the `spent_by` of its spends is its purchase key.
+- A purchase is funded by its `payment_id` or its `credit_code_id`;
+  `key_quarter` is the quarter accepted at its first batch.
+- `credit_spends.spent_by` is the redeemer key of a redemption, and `request_ref` its `RedeemRequestRef`.
+- Issuances and spends are stored without a time (Q17).
+- Step 6 uses these tables: an exchange is a purchase with neither `payment_id` nor `credit_code_id`,
+  and the `spent_by` of its spends is its purchase key, with an empty `request_ref`.
 - One store transaction funds one purchase of any product:
   `@payments(provider, provider_ref)` is unique since 20260925_badge_store_receipts (Migrations.hs:162-198),
   and `credit_purchases.payment_id` is unique.
 - The rows of `credit_spends` of a key quarter are deleted once `creditAcceptedUntil` of that quarter has passed;
   a later spend is answered `RRKeyExpired` before the table is read.
 - `key_quarter` holds the `YYYY-Qn` encoding, whose text order is the order of quarters.
-- A code table per product follows `name_prepaid_codes` (Migrations.hs:290-303).
-  A credits column in `badge_codes` would make `badge_type` nullable, which on SQLite rebuilds the table.
+- Credit codes have their own table, as name codes have `name_prepaid_codes` (Migrations.hs:290-303).
 
 ### 5.2 App: chat core, SQLite and PostgreSQL
 
@@ -591,7 +832,7 @@ CREATE TABLE credit_purchases(
   failure TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-);
+) STRICT;
 
 CREATE INDEX idx_credit_purchases_user ON credit_purchases(user_id);
 
@@ -602,22 +843,24 @@ CREATE TABLE credit_blinds(
   blind_inverse BLOB NOT NULL,
   blinded BLOB NOT NULL,
   PRIMARY KEY(credit_purchase_id, credit_index)
-);
+) STRICT;
 
 CREATE TABLE credit_payments(
   credit_payment_id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
   contact_id INTEGER REFERENCES contacts ON DELETE SET NULL,
   request_msg_id BLOB NOT NULL,
+  request_item_id INTEGER REFERENCES chat_items ON DELETE SET NULL,
   amount INTEGER NOT NULL,
   automatic INTEGER NOT NULL,
   status TEXT NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-);
+) STRICT;
 
 CREATE UNIQUE INDEX idx_credit_payments_request ON credit_payments(contact_id, request_msg_id);
 CREATE INDEX idx_credit_payments_user ON credit_payments(user_id);
+CREATE INDEX idx_credit_payments_item ON credit_payments(request_item_id);
 
 CREATE TABLE credits(
   credit_id INTEGER PRIMARY KEY,
@@ -629,16 +872,46 @@ CREATE TABLE credits(
   credit_payment_id INTEGER REFERENCES credit_payments ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-);
+) STRICT;
 
 CREATE INDEX idx_credits_status_quarter ON credits(status, key_quarter);
 CREATE INDEX idx_credits_purchase ON credits(credit_purchase_id);
 CREATE INDEX idx_credits_payment ON credits(credit_payment_id);
 
+CREATE TABLE credit_redemptions(
+  credit_redemption_id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  contact_id INTEGER REFERENCES contacts ON DELETE SET NULL,
+  request_msg_id BLOB NOT NULL,
+  request_ref BLOB NOT NULL,
+  credits TEXT NOT NULL,
+  status TEXT NOT NULL,
+  results TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE UNIQUE INDEX idx_credit_redemptions_request ON credit_redemptions(contact_id, request_msg_id);
+CREATE INDEX idx_credit_redemptions_user ON credit_redemptions(user_id);
+
+CREATE TABLE credit_reminders(
+  key_quarter TEXT NOT NULL,
+  days INTEGER NOT NULL,
+  dismissed_at TEXT NOT NULL,
+  PRIMARY KEY(key_quarter, days)
+) STRICT;
+
 ALTER TABLE contacts ADD COLUMN auto_pay_monthly_limit INTEGER;
 
-ALTER TABLE contact_profiles ADD COLUMN service_cert TEXT;
+ALTER TABLE contact_profiles ADD COLUMN service_certs TEXT;
 ```
+
+- `credit_payments.status` is `pending`, `paid`, `refused` or `unconfirmed` (§2.5);
+  `credit_purchases.status` is `stashed`, `issuing`, `complete` or `refused` (§2.3);
+  `credit_redemptions.status` is `pending` or `done` (§2.6).
+- `credit_redemptions` is written by a bot core only: `credits` is the JSON of the credits of an `x.pay`,
+  and `results` the JSON of the mint's answer.
+- `credit_reminders` holds the reminders dismissed by `APIDismissCreditReminder`.
 
 Step 6: new migration `M<date>_credit_gifts`, registered as above:
 
@@ -654,7 +927,7 @@ CREATE INDEX idx_credits_funds_purchase ON credits(funds_purchase_id);
 
 - The rows of `credit_blinds` of a purchase are deleted when its credits are finalized,
   so a blinding inverse is stored only until its signature arrives.
-- Credits belong to no profile (D14): one wallet serves every profile.
+- Credits belong to the app (D14): one wallet serves every profile.
   `credit_purchases.user_id` and `credit_payments.user_id` name the profile of a history entry.
   A deleted profile leaves its credits and purchases, and its payments are deleted with its chats.
 - `credit_purchases.funding` is the JSON of `CreditFunding`.
@@ -678,18 +951,25 @@ CREATE INDEX idx_credits_funds_purchase ON credits(funds_purchase_id);
 - `Simplex.Chat.Credits.Keys`, new: the compiled public keys of §1.2.
 - `Simplex.Chat.Badges.Code` (Code.hs:61-78): `CreditCode` with the prefix `SC`.
 - `Simplex.Chat.Controller` (Controller.hs:145-152): `creditPublicKeys`, `serviceAuthorityKeys` and
-  `creditRedeemerKey` in `ChatConfig`; the commands and events of §4.4.
+  `creditRedeemerKey` in `ChatConfig`; the redeemer key's `TVar` and the credits workers in `ChatController`;
+  the commands and events of §4.4.
 - `Simplex.Chat` (Chat.hs:63-74): their defaults in `defaultChatConfig`.
-- `Simplex.Chat.Types` (Types.hs:734, 823): `serviceCert` in `Profile` and `LocalProfile`; `ServiceCertificate`.
+- `Simplex.Chat.Types` (Types.hs:734, 823): `serviceCerts` in `Profile` and `LocalProfile`; `ServiceCertificate`.
+- `Simplex.Chat.View`: the CLI output of the new responses and events, which chat scenario tests read.
 - `Simplex.Chat.Protocol` (Protocol.hs:99, 484, 708, 813): version 24, `MCPayRequest`, `XPay`, `XPayResult`,
   their tags and encodings.
 - `Simplex.Chat.StoreService` (StoreService.hs:65-66, 78, 116): version 2 and the commands and responses of §4.2.
 - `Simplex.Chat.Library.Commands`: the commands of §4.4;
   the purchase of credits beside the badge requests (Commands.hs:5740-5790: the stash, `requestBadgeStash`,
-  `sendServiceRequestBytes`); the certificate check beside `verifyEntityDomain` (Commands.hs:5412-5435).
+  `sendServiceRequestBytes`); the certificate check beside `verifyEntityDomain` (Commands.hs:5412-5435);
+  the credits worker of a user, started and signalled as `getBadgeWorker` (Commands.hs:5842-5856),
+  run as `runBadgeWorker` with `withRetryInterval` after `waitChatStartedAndActivated` (Commands.hs:5864-5870),
+  and stopped in `stopChatController` beside `stopBadgeWorkers` (Commands.hs:388-402).
+  It runs the purchases of §2.3 and the redemptions of §2.6, and marks payments `unconfirmed` (§2.5).
 - `Simplex.Chat.Library.Subscriber`: `MCPayRequest` from a verified service → `CEvtPayRequested`,
-  and automatic payment within the limit (R7); `x.pay` in a redeemer's core → verification, redemption,
-  `x.pay.result` and `CEvtCreditsPaid`; `x.pay.result` → credit states.
+  and automatic payment within the limit (R7); `x.pay` in a redeemer's core → verification,
+  a pending redemption and a signal to the credits worker;
+  `x.pay.result` → credit and payment states, `CEvtPayResult`.
 - `Simplex.Chat.Store.Credits`, new, and the migrations of §5.2.
 - `Simplex.Chat.Badges.CLI` (CLI.hs:28-63): the tooling of §4.5.
 
@@ -708,12 +988,15 @@ Step 6:
 ### Store service
 
 - `StoreService.Service` (Service.hs:704-741): dispatch of `STCIssueCredits` and `STCRedeemCredits`;
-  `requestLane` (Service.hs:622) sends a first batch funded by Play to the purchase lane, as for badges.
+  `requestLane` (Service.hs:622) sends a first batch funded by Play to the purchase lane, as for badges;
+  `product_unavailable` for a `StoreCredits` product in the badge purchase paths (Service.hs:863-865).
 - `StoreService.Credits`, new: issuance with the funding check of `purchaseWithReceipt` (Service.hs:820)
   and the code check of `redeemCode` (Service.hs:763); redemption; deletion of expired spends.
 - `StoreService.Config`: a `[credits]` section with `keys_file`, the quarterly private keys, and `redeemer_keys`.
-  Startup refuses a key file without the current quarter, or with a key whose public part differs from
-  `creditPublicKeys`, as `checkIssuerKey` and `requireIssuerKey` refuse issuer keys (Service.hs:197-218).
+  Startup refuses a key file without the current and the next quarter, or with a key whose public part differs
+  from `creditPublicKeys` of the same quarter, as `checkIssuerKey` and `requireIssuerKey` refuse issuer keys
+  (Service.hs:197-218).
+- docs/protocol/badges-rpc.md and badges-rpc.schema.json: the commands, responses and `key_quarter` of §4.2.
 - `StoreService.Catalog` (Catalog.hs:141-161): `StoreCredits` and the product ids of §4.6.
 - `StoreService.Web.Server` and the badges web app: credit packs at checkout, codes with the prefix `SC`.
 - `StoreService.Metrics`: sales and redemptions per key quarter (R12).
@@ -723,11 +1006,16 @@ Step 6:
 ### Apps
 
 - iOS `BadgeStore.swift`, Kotlin `BadgeStore.kt` and `PlayStore.kt`: the credit products in the one store listener,
-  the hand-over by `APIPurchaseCredits`, and finishing or consumption on completion;
-  the US link to the web page as `badgeBrowserAllowed` (BadgeStore.swift:39-41).
+  the hand-over by `APIPurchaseCredits`, finishing or consumption on completion and on the refusals of §2.3
+  (BadgeStore.swift:335-342, 565-568); the link to the web page as `badgeBrowserAllowed` (BadgeStore.swift:39-41).
 - New views of part 1 (Product surface): Community Credits, Buy credits, Redeem code,
-  the payment request item with Pay, Not now and automatic payment, the reminder banner,
-  and the history filtered by profile.
+  the payment request item with Pay, Not now, automatic payment, pending and "Not payable",
+  the reminder banner, and the history filtered by profile; the request items read `APIGetChatPayments`
+  when a service's chat opens.
+- A preview of each new view, added to `previewScenes` (desktop) and `previewScenes()` (iOS),
+  with its snapshot references (TESTS.md, "Desktop snapshots", "SimpleX Snapshots").
+- An app workflow case: a code redeemed and a request paid, with the test backend's store service and bot
+  (TESTS.md, "App workflows").
 - docs/guide: a guide to Community Credits (CODE.md, "Document and code structure").
 - Step 6: Send credits in a contact's chat, the gift items with Accept, Decline and Withdraw, and their guide.
 
@@ -735,20 +1023,32 @@ Step 6:
 
 ```
 rule  test
-R1    mint: a pack of N gives N signatures and total = N; MCPayRequest with amount 1 round-trips (ProtocolTests)
+R1    mint: a pack of N gives N signatures and total = N; MCPayRequest with amount 1 round-trips (ProtocolTests);
+      a request item with another amount, forwarded, or in a group shows not payable; an update of a request
+      item is ignored; credits of an x.pay beyond the amount are answered RRNotRequested and held again
 R2    creditAcceptedUntil at quarter ends, the year's last among them; the mint answers RRKeyExpired after it;
-      the wallet excludes such credits; Quarter's YYYY-Qn encoding round-trips
-R3    the wallet takes the oldest key quarter first, among held credits only
+      the wallet excludes credits in the last hour; Quarter's YYYY-Qn encoding round-trips;
+      a credit of quarter r − 4 is redeemed by a bot core built with the keys of quarter r;
+      a first batch of the previous quarter is signed within 24 hours after the boundary and answered key_quarter
+      after them, and the app blinds batch 1 again and completes the purchase
+R3    the wallet takes the oldest key quarter first, among held credits only; two concurrent payments
+      with one held credit send it once (SQLite and PostgreSQL)
 R4    RFC 9474 test vectors of the deterministic variant; the mint's tables hold no message or signature of a credit
-      before its spend
-R5    a second redemption is answered RRAlreadySpent; a redemption signed by an unlisted key is answered bad_request
+      before its spend, and no time of an issuance or a spend
+R5    a second redemption is answered RRAlreadySpent; a redemption repeated with the same redeemer key and request
+      reference is answered RRRedeemed; a redemption signed by an unlisted key is answered bad_request
 R6    a payment request from a contact without a valid certificate creates no payment and no x.pay;
-      with a valid one, the app pays; a contact of the service made from a group is not paid (D17)
-R7    automatic payment within the monthly limit; beyond it, CEvtPayRequested with autoPaid = False
+      with a valid one, the app pays; a contact of the service made from a group is not paid (D17);
+      a certificate verifies over a link with other hosts of the same server; APIGetChatPayments after a restart
+      gives the state of each request item (app fixture)
+R7    automatic payment within the monthly limit of the calendar month, UTC; beyond it, CEvtPayRequested
+      with autoPaid = False
 R8    issuance and redemption in chat scenario tests through service requests,
-      with the store service of tests/Bots/StoreService
+      with the store service of tests/Bots/StoreService; a funded request with a JWS of the fixtures' size;
+      a purchase stashed or issuing before a restart completes after it; transient codes are retried and final codes
+      refuse the purchase; a redemption whose reply timed out completes after a restart, with x.pay.result
 R9    export and import of the chat archive keep credits and their states
-R10   reminder dates 30 and 7 days before the oldest credits expire
+R10   reminder dates 30 and 7 days before the oldest credits expire; a dismissed reminder stays dismissed
 R11   x.pay holds credits only, and no request holds the history (encoding tests)
 R12   metrics totals per key quarter after issuance and redemption; in step 6, after exchange
 R16   one balance for two profiles, a hidden one among them; the history of all profiles and of one profile;
@@ -772,14 +1072,16 @@ R15   Decline: x.gift.status declined, the giver's exchange, new held credits fo
 
 ## 8. Order of work
 
-1. core: blind signatures, credit types and codes, with test vectors.
+1. core: blind signatures, credit types, codes and the compiled keys of `Simplex.Chat.Credits.Keys`,
+   with test vectors.
 2. store: the mint: keys, tables, issuance, redemption, codes, store products and metrics,
    with tests in tests/Bots/StoreService.
-3. core: wallet, payment protocol, service certificates and API, with fixtures for app tests.
-4. ios, android, desktop: screens, store products, payment items and reminders, with app tests.
+3. core: wallet, credits worker, payment protocol, service certificates and API, with fixtures for app tests.
+4. ios, android, desktop: screens, store products, payment items and reminders, with app tests,
+   previews and the app workflow case.
 5. website: credit packs at checkout.
 6. gifts, after Q3: store: the exchange (protocol 3); core: the gift events (version 25), items, states,
    migration and API; ios, android, desktop: Send credits and the gift items; with the tests R13 to R15.
 
-Each pull request builds and is tested on its own; 2 and 3 depend on 1, 4 on 3, and 6 on 2 to 4.
-Steps 1 to 5 hold no gift code.
+Each pull request builds and is tested on its own; 2 depends on 1, 3 on 1 and 2, 4 on 3, 5 on 2, and 6 on 2 to 4.
+Steps 1 to 5 build and pass their tests without the code of step 6.
