@@ -1,7 +1,7 @@
 # SimpleX Community Credits v1: specification
 
-Written after the approval of part 1, within decisions D1 to D23.
-D22, the chat header that shows a service's TEE, is specified in a later revision of this part.
+Written after the approval of part 1, within decisions D1 to D26.
+D22, the chat header that shows a service's TEE, is step 7 of the order of work (§1.6, §2.8, §3.5).
 References are to simplex-chat master `abe69fd8d` and simplexmq `ab2e289de`, the tag in cabal.project:33.
 Open matters are in [questions.md](questions.md).
 
@@ -263,6 +263,137 @@ CIRcvGift :: CIGiftStatus -> Int -> Maybe Int -> CIContent 'MDRcv
   and its tags, `sndGift` and `rcvGift` (CIContent.hs:786); `ciRequiresAttention` is `True` for `CIRcvGift`
   (CIContent.hs:215-221).
 - A gift holds 1 credit up to the giver's held credits (D19), the newest first (D18), and is sent only in a direct chat.
+
+### 1.6 TEE evidence, step 7 (D22, D24)
+
+```haskell
+data TeeEvidence = TeeEvidence
+  { release :: SignedReleaseStatement,
+    report :: SnpReport,
+    vcek :: SignedCertificate,
+    ask :: SignedCertificate,
+    providers :: [ProviderRelease]
+  }
+
+data ReleaseStatement = ReleaseStatement
+  { releaseId :: Text,
+    measurements :: NonEmpty SnpMeasurement,
+    minTcb :: Map SevProduct TcbVersion,
+    validUntil :: UTCTime
+  }
+
+data SignedReleaseStatement = SignedReleaseStatement
+  { statement :: ReleaseStatement,
+    releaseKeyIdx :: Int,
+    signature :: C.Signature 'C.Ed25519
+  }
+
+data ProviderRelease = ProviderRelease
+  { provider :: Text,
+    digest :: ByteString
+  }
+
+newtype SnpReport = SnpReport ByteString
+newtype SnpMeasurement = SnpMeasurement ByteString
+newtype TcbVersion = TcbVersion Word64
+
+data SevProduct = Milan | Genoa | Turin
+
+data VerifiedTee = VerifiedTee
+  { product :: SevProduct,
+    releaseId :: Text,
+    measurement :: SnpMeasurement,
+    reportedTcb :: TcbVersion,
+    providers :: [ProviderRelease],
+    codeAD :: ByteString,
+    validUntil :: UTCTime
+  }
+
+data TeeFailure
+  = TFReportFormat
+  | TFReportVersion
+  | TFSignatureAlgo
+  | TFSigningKey
+  | TFChipIdMasked
+  | TFPolicy
+  | TFVmpl
+  | TFProduct
+  | TFAskSignature
+  | TFVcekSignature
+  | TFVcekChipId
+  | TFVcekTcb
+  | TFReportSignature
+  | TFReleaseKey
+  | TFReleaseSignature
+  | TFReleaseExpired
+  | TFMeasurement
+  | TFTcbBelowMinimum
+  | TFReportData
+  | TFNoEvidence
+
+verifyTeeEvidence :: TeeRoots -> UTCTime -> ByteString -> TeeEvidence -> Either TeeFailure VerifiedTee
+teeReportData :: ByteString -> Text -> [ProviderRelease] -> ByteString
+```
+
+- `teeReportData codeAD releaseId providers` is
+  `C.sha512Hash ("SimpleXTeeReport" <> smpEncode (codeAD, encodeUtf8 releaseId) <> smpEncodeList providers)`,
+  64 bytes, the report's REPORT_DATA; `ProviderRelease` is encoded as `(encodeUtf8 provider, digest)`.
+- `codeAD` is the `codeAD` of `getConnectionVerifyCodes` (simplexmq Agent.hs:706-708, 3144-3148): the SHA-256
+  of the ratchet's associated data (`ratchetVerifyCodes`, AgentStore.hs:1509-1510, read at simplexmq 5d807a0b).
+  The security code that `/code` shows is `verificationCode codeAD` (Types.hs:1998-1999, Commands.hs:3937),
+  so the bot and the app hash the same 32 bytes.
+- The ratchet's associated data is set only when a ratchet is created (`initSndRatchet` and `initRcvRatchet`,
+  Crypto/Ratchet.hs:655, 684, at simplexmq 5d807a0b): a ratchet re-sync changes `codeAD`
+  (Subscriber.hs:719-727, `RSAgreed`), and a switch of post-quantum encryption keeps it.
+- The release statement is signed over `"SimpleXTeeRelease" <> smpEncode statement`
+  by a key of `teeReleaseKeys :: Map Int C.PublicKeyEd25519`, a new `ChatConfig` field beside `badgePublicKeys`
+  (Controller.hs:150), compiled into the apps as the badge issuer keys are.
+- `TeeRoots` holds the DER of AMD's ARK of each `SevProduct`, compiled into `Simplex.Chat.Tee.Keys` from
+  https://kdsintf.amd.com/vcek/v1/{Milan,Genoa,Turin}/cert_chain (their SHA-256 begin with
+  69d063b45344d26a, 4c6598d19c18719c and 1f084161a44bb6d9).
+- `TeeFailure` is encoded by `enumJSON` with `dropPrefix "TF"`.
+
+`verifyTeeEvidence roots now codeAD evidence` checks, in this order, and answers the first failure:
+
+```
+check                                                         failure
+report is 0x4A0 bytes                                         TFReportFormat
+VERSION (0x00, u32 LE) in 2..5                                TFReportVersion
+SIGNATURE_ALGO (0x34) = 1, ECDSA P-384 with SHA-384           TFSignatureAlgo
+SIGNING_KEY, bits 4:2 of 0x48, = 0, the VCEK                  TFSigningKey
+MASK_CHIP_ID, bit 1 of 0x48, = 0                              TFChipIdMasked
+POLICY (0x08, u64 LE): DEBUG bit 19 = 0, MIGRATE_MA bit 18 = 0 TFPolicy
+VMPL (0x30) = 0                                               TFVmpl
+the ASK's subject is SEV-<product>, a SevProduct in roots     TFProduct
+the ASK verifies by the product's ARK                         TFAskSignature
+the VCEK verifies by the ASK                                  TFVcekSignature
+the VCEK's hwid extension = CHIP_ID (0x1A0, 64 bytes)         TFVcekChipId
+the VCEK's SPL extensions = REPORTED_TCB (0x180, u64 LE)      TFVcekTcb
+ECDSA P-384 SHA-384 over bytes 0x000..0x29F by the VCEK       TFReportSignature
+releaseKeyIdx in teeReleaseKeys                               TFReleaseKey
+the statement's signature                                     TFReleaseSignature
+now < validUntil                                              TFReleaseExpired
+MEASUREMENT (0x90, 48 bytes) in measurements                  TFMeasurement
+each SPL of REPORTED_TCB >= that of minTcb of the product     TFTcbBelowMinimum
+REPORT_DATA (0x50, 64 bytes) = teeReportData codeAD ...       TFReportData
+```
+
+- The report's signature is R at 0x2A0 and S at 0x2E8, 72 bytes each, little-endian integers.
+- The ASK and the VCEK are verified with RSASSA-PSS, SHA-384, MGF1 with SHA-384 and a salt of 48 bytes:
+  the parameters of AMD's ARK and ASK certificates, which their signature algorithm states and the check requires.
+- The VCEK's extensions are the OIDs 1.3.6.1.4.1.3704.1.4 (hwid) and 1.3.6.1.4.1.3704.1.3.n (SPLs);
+  a TCB version's bytes are bootloader, TEE, 4 reserved, SNP and microcode for Milan and Genoa,
+  and FMC, bootloader, TEE, SNP, 3 reserved and microcode for Turin.
+- Sources of the layout: AMD publication #56860, SEV Secure Nested Paging Firmware ABI Specification,
+  Table 23, ATTESTATION_REPORT;
+  https://www.amd.com/content/dam/amd/en/documents/epyc-technical-docs/specifications/56860.pdf
+  and AMD publication #57230, VCEK certificate and KDS interface; offsets, policy bits and OIDs as implemented in
+  https://github.com/google/go-sev-guest (abi/abi.go: ReportToProto, the signature layout, the policy bits;
+  kds/kds.go: the OIDs and the TCB layouts).
+- Libraries: `Crypto.PubKey.ECC.ECDSA` with curve `SEC_p384r1`, `Crypto.PubKey.RSA.PSS` and `Crypto.Hash`
+  of crypton 2.3 (simplex-chat.cabal:389), and `Data.X509` with `Data.X509.EC.unserializePoint`
+  of crypton-x509 1.11 (simplex-chat.cabal:390), which the store service's App Store verifier also uses
+  (StoreReceipts/Apple.hs:21-22, 46-47). The library stanza gains no dependency.
 
 ## 2. State machines
 
@@ -535,6 +666,36 @@ stateDiagram-v2
 - The credits worker asks the mint for the status of each recorded return once a day, signed by the return's key
   (`STCReturnStatus`, §4.2), until it is refunded; `APIGetCredits` shows each return with its status.
 
+### 2.8 The TEE header of a contact, step 7
+
+```
+state        stored in contact_tee                                         next
+none         no row                                                        verified or not verified, by x.tee.evidence
+verified     code_ad = current codeAD, failure NULL, valid_until > now     checking, by a new codeAD or valid_until ≤ now
+checking     requested_at within 24 hours                                  verified or not verified, by x.tee.evidence
+not verified failure set, or requested_at 24 hours ago or more             checking, by APIRequestContactTee
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Verified: x.tee.evidence verifies
+  [*] --> NotVerified: x.tee.evidence fails
+  Verified --> Checking: new codeAD, or valid_until passed, x.tee.request sent
+  Checking --> Verified: x.tee.evidence verifies
+  Checking --> NotVerified: x.tee.evidence fails, or 24 hours pass
+  NotVerified --> Checking: APIRequestContactTee, x.tee.request sent
+```
+
+- The state is computed when it is read, from the row, the current `codeAD` and the time,
+  so a missing answer becomes "not verified" without a timer.
+- A ratchet re-sync of the contact (`RSAgreed`, Subscriber.hs:719-727) and a read after `valid_until`
+  set `requested_at` and send `x.tee.request`, once per `codeAD` and statement.
+- Received evidence replaces the row: a verified one clears `failure`, a failed one keeps the last verified details
+  and sets `failure`.
+- Q22 B: while a contact with a row is not verified, its payment requests are not paid automatically
+  (§2.5, `CEvtPayRequested` with `autoPaid = False`); a payment that the user approves is sent.
+
 ## 3. Flows
 
 ### 3.1 Buying
@@ -648,6 +809,31 @@ sequenceDiagram
 - A credit spent before is answered `RRAlreadySpent`; the recipient's item shows the credits obtained.
 - Accept requires the item in `CIGSOffered`; a gift in `CIGSReceiving` waits for its parts.
 
+### 3.5 TEE evidence, step 7
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Core as Bot core
+  participant Code as Bot's code, in the TEE
+  participant FW as SEV-SNP firmware
+  App->>Core: x.tee.request, or the contact connected, or its ratchet re-synced
+  Core->>Code: CEvtTeeEvidenceRequested, or the existing contact events
+  Code->>Core: APIGetTeeReportData {contactId, releaseId, providers}
+  Core-->>Code: CRTeeReportData, 64 bytes from the connection's codeAD
+  Code->>FW: extended report request with that report data
+  FW-->>Code: report, VCEK and ASK
+  Code->>Core: APISendTeeEvidence {contactId, evidence}
+  Core->>Core: verifyTeeEvidence with its own codeAD, refuses evidence that fails
+  Core->>App: x.tee.evidence
+  App->>App: verifyTeeEvidence with its codeAD, contact_tee row, CEvtContactTeeUpdated
+```
+
+- The bot's code obtains the report, the VCEK and the ASK from the guest's SEV-SNP device
+  (an extended report holds the host's certificates); the chatbot's image, its measured boot
+  and its release statements are the chatbot's work, outside this plan.
+- The bot core checks the evidence with the same function before it sends it.
+
 ## 4. Protocol and API
 
 ### 4.1 Chat protocol
@@ -660,6 +846,10 @@ sequenceDiagram
 - Step 6: `currentChatVersion` 24 → 25, `creditGiftsVersion = VersionChat 25`; the app sends `x.gift`
   only to a contact whose version range includes 25, and the documents list `x.gift`, `x.gift.part` and `x.gift.status`.
   When step 6 is merged before a release that holds version 24, it uses version 24 instead.
+- Step 7: `currentChatVersion` is raised by one when it is merged, `teeEvidenceVersion` names that version;
+  the events `x.tee.evidence {evidence}` and `x.tee.request` are sent only to a contact whose version range
+  includes it, and the documents list both. The evidence is JSON: the release statement with its signature,
+  the report, the VCEK and the ASK in base64, and the provider releases.
 
 ### 4.2 Store service protocol
 
@@ -761,6 +951,8 @@ redemption of 16 credits           about 7,100, with its request reference
 return of 16 credits               about 7,100, with its refund destination
 exchange of 12 credits             9,456: 12 credits and 12 blinded messages; step 6
 x.gift or x.gift.part of 25        11,025, within 13,380 (Protocol.hs:1011-1012, Internal.hs:2640); step 6
+x.tee.evidence                     about 7,500, within 13,380: report 1,184 bytes, ASK 1,677, VCEK up to 2,000,
+                                   in base64, with the statement and the provider releases; step 7
 ```
 
 - Each request also holds the reply queue and the request signature (Agent.hs:1843-1848),
@@ -911,6 +1103,40 @@ data CreditRedemptionStatus = CRDPending | CRDDone
 - Redemption is a service request to `storeServiceAddress` (Chat.hs:74) by `sendServiceRequestTo` (Commands.hs:6565),
   signed with the redeemer key.
 
+Step 7, the app:
+
+```
+APIGetContactTee {contactId}       → CRContactTee {contact, tee :: Maybe ContactTee}
+APIRequestContactTee {contactId}   → CRContactTee
+CEvtContactTeeUpdated {user, contact, tee :: ContactTee}
+
+data ContactTee = ContactTee
+  { state :: ContactTeeState,
+    verified :: Maybe VerifiedTee,
+    failure :: Maybe TeeFailure,
+    checkedAt :: Maybe UTCTime,
+    securityCode :: Text
+  }
+
+data ContactTeeState = CTSVerified | CTSChecking | CTSNotVerified
+```
+
+Step 7, the bot core:
+
+```
+APIGetTeeReportData {contactId, releaseId :: Text, providers :: [ProviderRelease]}  → CRTeeReportData {reportData}
+APISendTeeEvidence {contactId, evidence :: TeeEvidence}                              → CRCmdOk
+CEvtTeeEvidenceRequested {user, contact}
+```
+
+- `APIGetContactTee` answers `Nothing` for a contact without a `contact_tee` row; `securityCode` is
+  `verificationCode` of the current `codeAD`, which the detail sheet shows.
+- `APIRequestContactTee` sends `x.tee.request` and sets `requested_at`; "Check again" of the detail sheet sends it.
+- `APISendTeeEvidence` refuses evidence that `verifyTeeEvidence` fails with the contact's own `codeAD`.
+- `CEvtTeeEvidenceRequested` follows `x.tee.request`; the bot's code also answers the existing events
+  of a new contact and of a ratchet re-sync (`CEvtContactRatchetSync`, Subscriber.hs:740-743).
+- `ContactTeeState` is encoded by `enumJSON` with `dropPrefix "CTS"`.
+
 ### 4.5 Tooling for keys and certificates
 
 New commands beside the badge tooling of `Simplex.Chat.Badges.CLI` (CLI.hs:28-63):
@@ -925,6 +1151,9 @@ simplex-chat service certify --authority-idx I --secret S --link L
 - `service keygen` prints an Ed25519 key pair, for an authority or a redeemer.
 - `service certify` prints the `ServiceCertificate` of a short link, signed over the payload of §1.3.
 - apps/simplex-chat/Main.hs:13 dispatches `credits` and `service` beside `badge`.
+- Step 7: `simplex-chat tee keygen` prints an Ed25519 release key pair, for `teeReleaseKeys`;
+  `simplex-chat tee sign-release --key-idx I --secret S --release R --measurement M ... --min-tcb P=T ...
+  --valid-until DATE` prints the `SignedReleaseStatement` that the bot sends; `tee` is dispatched beside `service`.
 
 ### 4.6 Packs and store products
 
@@ -1191,6 +1420,31 @@ CREATE INDEX idx_credits_funds_purchase ON credits(funds_purchase_id);
   `BIGINT GENERATED ALWAYS AS IDENTITY`, `BYTEA`, `TIMESTAMPTZ`.
 - The indexes on the foreign keys keep `.lint fkey-indexes` of Schema dump empty (TESTS.md).
 
+Step 7: migration `M<date>_contact_tee`:
+
+```sql
+CREATE TABLE contact_tee(
+  contact_id INTEGER PRIMARY KEY REFERENCES contacts ON DELETE CASCADE,
+  code_ad BLOB NOT NULL,
+  sev_product TEXT,
+  release_id TEXT,
+  measurement BLOB,
+  reported_tcb INTEGER,
+  providers TEXT,
+  valid_until TEXT,
+  checked_at TEXT,
+  failure TEXT,
+  requested_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+```
+
+- One row per contact: the last verified evidence's details, the `codeAD` it was bound to,
+  the last failure and the time of the last request; the evidence itself is not stored.
+- `providers` is the JSON of `[ProviderRelease]`, `failure` of `TeeFailure`.
+- PostgreSQL: `contact_id BIGINT PRIMARY KEY`, `BYTEA`, `TIMESTAMPTZ` and `BIGINT`, as for the tables above.
+
 ## 6. Changes by module
 
 ### Core
@@ -1241,6 +1495,22 @@ Step 6:
   (Commands.hs:1582-1598); the exchanges of §3.4.
 - `Simplex.Chat.Store.Credits`: the gift states and the migration `M<date>_credit_gifts` of §5.2.
 
+Step 7:
+
+- `Simplex.Chat.Tee.SevSnp`, new: the report's fields, the ASK, VCEK and report signatures,
+  the VCEK's extensions, `verifyTeeEvidence` (§1.6).
+- `Simplex.Chat.Tee`, new: `TeeEvidence`, `ReleaseStatement`, `teeReportData`, `ContactTee`, JSON and encodings.
+- `Simplex.Chat.Tee.Keys`, new: the ARKs of Milan, Genoa and Turin and the release keys, compiled.
+- `Simplex.Chat.Controller` and `Simplex.Chat` (Chat.hs:63-74): `teeReleaseKeys` and `teeRoots` in `ChatConfig`;
+  the commands, responses and events of §4.4.
+- `Simplex.Chat.Protocol`: the next chat version, `XTeeEvidence` and `XTeeRequest`, their tags and encodings.
+- `Simplex.Chat.Library.Subscriber`: `x.tee.evidence` → verification and the row; `x.tee.request`
+  → `CEvtTeeEvidenceRequested`; `RSAgreed` of a contact with a row → `x.tee.request` (§2.8);
+  automatic payment waits for a contact with a row that is not verified (Q22).
+- `Simplex.Chat.Library.Commands`: the API of §4.4; `tee` of the tooling (§4.5).
+- `Simplex.Chat.Store.Tee`, new, and the migration of §5.2.
+- `Simplex.Chat.View`: the CLI lines of the header's state and of the evidence received.
+
 ### Store service
 
 - `StoreService.Service` (Service.hs:704-741): dispatch of `STCIssueCredits` and `STCRedeemCredits`;
@@ -1283,6 +1553,9 @@ Step 6:
   (TESTS.md, "App workflows").
 - docs/guide: a guide to Community Credits (CODE.md, "Document and code structure").
 - Step 6: Send credits in a contact's chat, the gift items with Accept, Decline and Withdraw, and their guide.
+- Step 7: the TEE header in a contact's chat (Q23), its detail sheet with "Check again", the header's state
+  on payment requests, their previews and snapshot references, app fixtures of `CRContactTee`
+  and `CEvtContactTeeUpdated`, and the guide.
 
 ## 7. Tests
 
@@ -1349,6 +1622,23 @@ R15   Decline: x.gift.status declined, the giver's exchange, new held credits fo
       Withdraw before Accept: the giver's exchange, x.gift.status withdrawn, a later Accept refused;
       Withdraw after the recipient's exchange: the giver's credits given, its item accepted;
       APIUpdateGift with a status of the other side is refused
+
+step 7
+R20   AMD's ASK of Milan, Genoa and Turin verifies by the compiled ARK of its product (the real certificates);
+      with a generated ARK, ASK and VCEK of the same forms (RSA-4096 PSS, P-384, the AMD extensions):
+      a report bound to the connection's codeAD verifies, and each row of §1.6 fails with its TeeFailure when
+      its field is changed: another connection's codeAD, an unknown measurement, DEBUG set, a VLEK signer,
+      a masked chip id, another hwid, SPLs unequal to the VCEK's, a TCB below the minimum, an expired statement,
+      an unknown or wrong release key, versions 1 and 6, another signature algorithm, a changed byte under
+      the signature; teeReportData of fixed inputs gives a fixed hash (vector)
+R21   chat scenario: the bot sends evidence when the contact connects, and the header is verified;
+      after a ratchet re-sync the header is checking, x.tee.request is sent, and new evidence verifies it;
+      a statement past valid_until reads as checking and sends x.tee.request; without an answer for 24 hours
+      (shifted clock) the header is not verified; APISendTeeEvidence refuses evidence of another connection;
+      APIGetContactTee and CEvtContactTeeUpdated recorded as app fixtures
+R22   with a header not verified, a payment request is not paid automatically and is paid when the user approves;
+      a contact without a row is paid automatically within its limit
+R23   verifyTeeEvidence and teeReportData are pure functions; Simplex.Chat.Tee imports no network module
 ```
 
 - App tests run the app code on the core's recorded responses (CONTRIBUTING.md, "Pull requests and CI", 7).
@@ -1368,6 +1658,10 @@ R15   Decline: x.gift.status declined, the giver's exchange, new held credits fo
 6. gifts, after Q3: store: the exchange (protocol 3); core: the gift events (version 25), items, states,
    migration and API; ios, android, desktop: Send credits and the gift items; with the tests R13 to R15.
 
+7. TEE header: core: §1.6, the events at the next chat version, the migration, the API, `tee` of the tooling,
+   with the tests R20 to R23; ios, android, desktop: the header, the detail sheet and the state on payment requests,
+   with previews and fixtures.
+
 Each pull request builds and is tested on its own; 2 depends on 1, 3 on 1 and 2, 4 on 3, 5 on 2, and 6 on 2 to 4.
 Steps 1 to 5 build and pass their tests without the code of step 6.
-The chat header of D22 is added to this order of work with its specification.
+Step 7 depends on none of steps 1 to 6; R22 is added by whichever of steps 3 and 7 is merged later.
