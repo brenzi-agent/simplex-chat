@@ -16,6 +16,7 @@ People who use SimpleX Chat because it has no user identifiers cannot pay for a 
 - **U6.** SimpleX Chat Ltd accepts each credit once and sees its sales and redemptions only in totals.
 - **U7 (Q3).** A user sends credits to a contact as a gift in their chat;
   the contact accepts them and spends them as their own, or declines them.
+- **U8.** A user returns the unspent credits of a purchase made on the web page within 14 days, and is refunded.
 
 U7 and the parts marked Q3 are built once Q3 is answered.
 
@@ -28,25 +29,31 @@ credits sent to groups or requested from contacts.
 
 1. **Community Credits** in Settings: one balance for all profiles, the date the oldest credits expire,
    Buy credits, Redeem code, the month's spending per service, automatic payments,
-   the history of every profile, filtered by profile.
-2. **Buy credits**: packs of $5, $10, $20 and $50, paid in the app store or on the web page.
+   the history of every profile, filtered by profile; on a web purchase of the last 14 days,
+   Return unused credits, and on a store purchase of the last 14 days, a link to the store's refund page.
+2. **Buy credits**: packs of $5, $10, $20 and $50, each with the date until which its credits are accepted,
+   paid in the app store or on the web page.
 3. **Payment request** in a service's chat: Pay $1, Not now,
    and automatic payment for this service up to a monthly limit;
-   a payment shows "Pending" until the service confirms it (Q18).
+   a payment shows "Pending" until the service confirms it (D23).
+   In a contact of the service made without its link, the request shows "Connect through … to pay" (D17).
 4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
 5. **Gift (Q3)** in a contact's chat: Send credits, $1, $2, $5, $10 or another amount up to the balance,
    from the newest credits. The giver's chat shows the gift with Withdraw until it is accepted;
    the contact's chat shows it with its expiry date, Accept and Decline.
+6. **Checkout** on the web page: the date until which the credits are accepted, beside the price;
+   "Deliver my credits at once", which the buyer ticks before paying; the code with a receipt to save.
 
 ## Flows
 
-- **F1, buy on the web (U1):** choose a pack on badges.simplex.chat → pay by card, Bitcoin or Monero →
-  the page shows a code and its QR code → in the app, Community Credits → Redeem code →
+- **F1, buy on the web (U1):** choose a pack on badges.simplex.chat, with its expiry date →
+  tick "Deliver my credits at once" → pay by card, Bitcoin or Monero →
+  the page shows a code, its QR code and a receipt → in the app, Community Credits → Redeem code →
   the credits are added to the balance.
 - **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet →
   "Adding credits…" → the new balance.
 - **F3, pay a service (U2, U3):** the service asks for $1 in the chat →
-  Pay $1, or automatic payment within the limit → "Pending" (Q18) →
+  Pay $1, or automatic payment within the limit → "Pending" (D23) →
   the service confirms the payment and its balance.
   Without credits, Buy credits opens.
 - **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire →
@@ -57,6 +64,9 @@ credits sent to groups or requested from contacts.
   or the part that the giver spent before → the giver sees "Accepted".
   Decline, or Withdraw by the giver before Accept: the giver's app exchanges the credits
   back into the giver's balance → both chats show "Declined" or "Withdrawn".
+- **F6, return (U8):** Community Credits → a web purchase of the last 14 days → Return unused credits ($8) →
+  the card that paid, or an address for Bitcoin or Monero → "Returning…" → "Returned, refund recorded" →
+  "Refunded" once SimpleX Chat Ltd has paid it. A store purchase shows the store's refund page instead.
 
 ## Principles and rules
 
@@ -67,23 +77,27 @@ credits sent to groups or requested from contacts.
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
 | R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
-| R6 | The app pays only services whose address is signed by a SimpleX key that the app holds. | U2 |
-| R7 | Every payment is approved by the user, or falls within that service's monthly limit. | U3 |
+| R6 | The app pays only services whose address is signed by a SimpleX key that the app holds, in a contact made through that address (D17); a service's address is a contact address (Q20). | U2 |
+| R7 | Every payment is approved by the user, or falls within that service's monthly limit, which counts its paid and pending payments of every kind (Q21). | U3 |
 | R8 | Requests to the mint are one-off service requests through SMP servers. | U1, U2 |
 | R9 | Credits are stored in the chat database; its export and migration preserve them. | U4 |
 | R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
 | R11 | The history of purchases, payments and gifts (Q3) is kept on the device only. | U4, U7 |
-| R12 | The mint reports sales, redemptions and exchanges as totals per signing key. | U6 |
+| R12 | The mint reports sales, redemptions, returns and exchanges (Q3) as totals per signing key. | U6 |
 | R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their quarter. | U7 |
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, and is filtered by profile. | U4 |
+| R17 | The unspent credits of a purchase on the web page are returned within 14 days of it, once, and refunded to the card that paid, or to an address the user gives for Bitcoin or Monero; a store purchase is refunded by its store. | U8 |
+| R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the held credits are returned and refunded to an address the user gives. | U8 |
+| R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt; Buy credits in the apps shows the expiry date. | U1, U5 |
 
 What each party learns:
 
 | Party | Learns | Cannot learn |
 |---|---|---|
-| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their quarter | Where and when those credits are spent |
+| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their quarter; for a return, the number of credits returned and the refund's destination | Where and when those credits are spent |
+| A SimpleX service, such as the AI chatbot | Its contact's payments: their credits, quarters and times | The contact's purchases, balance and other payments |
 | SimpleX Chat Ltd, as redeemer | A credit, its quarter and the time it is redeemed or exchanged; the service it paid | Which payment it came from; who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
 | The recipient of a gift (Q3) | The amount and the quarter of the gifted credits | The giver's balance and purchases |
@@ -98,7 +112,7 @@ What each party learns:
 | The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7) |
 | A contact presenting another service's profile | Receive a payment: the app pays only a contact whose certificate names the short link the user connected through (D13, D17) |
 | A contact, as giver or recipient (Q3) | Follow the recipient's spending after the exchange (R13); request a payment (D13) |
-| A buyer | Spend a credit twice (R5); fund two purchases with one store transaction or code; extend a credit's expiry by an exchange (R13, Q3) |
+| A buyer | Spend a credit twice (R5); return a spent credit (R17); fund two purchases with one store transaction or code; extend a credit's expiry by an exchange (R13, Q3) |
 | SMP servers and network observers | Read or attribute payments, gifts and requests to the mint (R8) |
 | App stores and payment processors | See how the credits are spent |
 | A person with the device or its export | Read credits from the database without its passphrase (D9) |
@@ -115,6 +129,8 @@ flowchart TB
   S["App Store · Google Play"] -- receipt --> A
   A["SimpleX app<br/>wallet in chat core"] -- "service request:<br/>blinded credits + payment" --> M
   M["Mint: simplex-store-service<br/>SimpleX Chat Ltd · quarterly signing keys"] -- "blind signatures" --> A
+  A -- "service request:<br/>return of unspent credits" --> M
+  M -- "return recorded, refund status" --> A
   A -- "chat: credit for a payment request" --> B
   B["SimpleX service<br/>AI chatbot"] -- "service request:<br/>redeem credit" --> M
   M -- "redeemed or refused" --> B
@@ -143,6 +159,21 @@ sequenceDiagram
   Bot->>Mint: redeem the credit
   Mint-->>Bot: redeemed
   Bot-->>App: paid, with the balance at this service
+```
+
+A return (U8):
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Mint
+  participant Support as SimpleX Chat Ltd support
+  App->>Mint: unspent credits of a web purchase of the last 14 days, signed by its purchase key
+  Mint->>Mint: spend each credit once, record the return and its destination
+  Mint-->>App: returned, refund recorded
+  Support->>Mint: refund paid to the card or the address, recorded
+  App->>Mint: status of the return
+  Mint-->>App: refunded
 ```
 
 A gift (Q3):
@@ -180,7 +211,8 @@ stateDiagram-v2
   direction LR
   [*] --> Blinded: made by the app
   Blinded --> Held: signed
-  Held --> Sent: payment approved, shown as pending (Q18)
+  Held --> Sent: payment approved, shown as pending (D23)
+  Held --> Returned: returned within 14 days of a web purchase
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
   Sent --> Held: not requested by the service
@@ -256,6 +288,19 @@ data RedeemResult
   | KeyExpired
   | BadSignature
   | NotRequested
+```
+
+The app's return of unspent credits, signed by the purchase key, and where the refund goes:
+
+```haskell
+data ReturnCredits = ReturnCredits
+  { credits :: NonEmpty Credit
+  , refundTo :: RefundDestination
+  }
+
+data RefundDestination
+  = OriginalPayment
+  | CryptoAddress CryptoCurrency Text
 ```
 
 Gifts (Q3): a gift in the chat, its further parts when it exceeds one message, its status,
