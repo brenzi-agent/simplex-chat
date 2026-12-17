@@ -1,7 +1,7 @@
 # Questions
 
-Open: Q3, Q17, Q20 to Q26 and Q28 to Q34. Each answered question is a decision in [2-decisions.md](2-decisions.md).
-Q17, Q20, Q21, Q24 to Q26 and Q28 to Q34 were found in the reviews of the plan,
+Open: Q3, Q17, Q20 to Q26 and Q28 to Q35. Each answered question is a decision in [2-decisions.md](2-decisions.md).
+Q17, Q20, Q21, Q24 to Q26 and Q28 to Q35 were found in the reviews of the plan,
 Q22 and Q23 in the design of the TEE header (D22); the plan follows their recommendations until they are answered.
 
 ## Q3. May users send credits to each other?
@@ -16,14 +16,15 @@ The recommendation follows the research that the owner commissioned for this que
 
 ## Q17. The times the mint keeps
 
-The mint stores a spend with its key quarter, its redeemer key and its request reference (3-spec.md §5.1),
-and a purchase with its creation time; U6 states that SimpleX Chat Ltd sees sales and redemptions in totals.
+The mint stores a spend with its key quarter, its redeemer key and its request reference (3-spec.md §5.1);
+U6 states that SimpleX Chat Ltd sees sales and redemptions in totals.
 
-- **A. No time per credit.** Spends and issuances are stored without a time; R12 counts them per key quarter.
+- **A. No time per credit.** Spends and issuances are stored without a time or a day; R12 counts them per key quarter.
 - **B. The day of each spend.** Spends are counted per day.
 - **C. The time of each spend and issuance.**
 
-Recommendation: A.
+Recommendation: A. Q35 includes this question: each of its options keeps spends and issuances
+without a time, as A does here, and Q35 B keeps the other credit records by day (R25).
 
 ## Q20. The address of a service
 
@@ -186,3 +187,18 @@ in batches when it runs (3-spec.md §2.7).
   credits the app has not sent by then stay in the balance.
 
 Recommendation: A.
+
+## Q35. The times of purchases and spends that SimpleX Chat Ltd keeps
+
+A purchase is paid through a payment processor or a store, which records it.
+A service receives each payment in its chat, and redeems its credits at the mint (3-spec.md §3.2).
+
+- **A. Redemption in batches.** The service accepts a credit against the compiled keys and its own record
+  of spent credits, answers at once, and redeems at the mint at fixed times; "Pending" ends when the service
+  accepts the payment (D23); a credit presented at two services is refused at the later batch, after one served it.
+- **B. Immediate redemption, and days only at the mint.** The mint keeps the records and the metrics of credits
+  by UTC day: purchases and returns with their day, spends without a day, and counts of closed days (R25).
+- **C. Immediate redemption, with times.** The credit records keep times, as the badge records do,
+  and part 1 states no rule about times.
+
+Recommendation: B. It includes Q17 A.
