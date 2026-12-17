@@ -59,3 +59,11 @@ Gifts are built once Q3 is answered.
   is sent in several messages and shown as one item. 17 Dec 2026, plan page.
 - **D20 (Q13).** The recipient accepts or declines a gift. A declined gift returns to the giver,
   and the giver can withdraw a gift that is not yet accepted. 17 Dec 2026, plan page.
+
+## The AI chatbot's TEE
+
+- **D24.** The app verifies the TEE of the AI chatbot's bot, bound to the security code of the user's connection;
+  the bot verifies its AI providers inside its TEE. 16 Dec 2026, private AI evaluation page.
+- **D25.** The bot accepts the privatemode manifest that Edgeless Systems publishes; SimpleX Chat Ltd does not pin it.
+  16 Dec 2026, private AI evaluation page.
+- **D26.** Tinfoil is verified inside the bot's TEE. 16 Dec 2026, private AI evaluation page.
