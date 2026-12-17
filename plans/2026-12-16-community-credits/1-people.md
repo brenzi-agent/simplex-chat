@@ -33,8 +33,9 @@ TEE detail sheet](images/1-01-screens.png)
 1. **Community Credits** in Settings: one balance for all profiles, the date the oldest credits expire,
    Buy credits, Redeem code, the month's spending per service with the credits kept for that service (R24),
    automatic payments,
-   the history of every profile, filtered by profile; on a web purchase of the last 14 days,
-   Return unused credits, and on a store purchase of the last 14 days, a link to the store's refund page.
+   the history of every profile, a hidden profile's entries as "Hidden profile" (Q33), filtered by profile;
+   on a web purchase of the last 14 days, Return unused credits, and on a store purchase of the last 14 days,
+   a link to the store's refund page.
 2. **Buy credits**: packs of $5, $10, $20 and $50, each with the date until which its credits are accepted,
    paid in the app store or on the web page.
 3. **Payment request** in a service's chat: Pay $1, Not now,
@@ -77,8 +78,10 @@ TEE detail sheet](images/1-01-screens.png)
   back into the giver's balance → both chats show "Declined" or "Withdrawn".
 - **F6, return (U8):** Community Credits → a web purchase of the last 14 days → Return unused credits ($8) →
   the card that paid, or an address in the currency that paid, Bitcoin or Monero (Q28) →
-  the mint accepts the return, before any credit is sent (R24) → "Returning…" → "Returned, refund recorded" →
-  "Refunded" once SimpleX Chat Ltd has paid it. A store purchase shows the store's refund page instead.
+  the mint accepts the return, before any credit is sent (R24) → "Returning…, until <the end of the 14 days>" →
+  "Returned, refund recorded" → "Refunded" once SimpleX Chat Ltd has paid it.
+  Credits the app could not send by the end of the 14 days stay in the balance (Q34).
+  A store purchase shows the store's refund page instead.
 - **F7, TEE header (U9):** the service's chat opens → "✓ TEE verified" → a tap → the detail sheet.
   After the connection's security code changes, the release statement's validity ends, or "Check again":
   "Checking…" → the bot sends new evidence for a new random challenge → "✓ TEE verified", or "TEE not verified".
@@ -104,15 +107,15 @@ TEE detail sheet](images/1-01-screens.png)
 | R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their quarter. | U7 |
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
-| R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, and is filtered by profile. | U4 |
-| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives in the same currency (Q28); a store purchase is refunded by its store. | U8 |
-| R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the held credits are returned and refunded to an address the user gives. | U8 |
+| R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, labelled "Hidden profile" without their names (Q33), and is filtered by profile. | U4 |
+| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives in the same currency (Q28); the mint accepts them until the end of those 14 days, and credits the app has not sent by then stay in the balance (Q34); a store purchase is refunded by its store. | U8 |
+| R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the held credits and the credits kept for a contact (R24, Q32) are returned and refunded to an address the user gives. | U8 |
 | R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt with the date to redeem the code by; Buy credits in the apps shows the expiry date. | U1, U5 |
 | R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release and the provider releases that the bot accepted (D24). | U9 |
 | R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (Q24). | U9 |
 | R22 | While the header is checking, automatic payments to the contact wait, for up to a day; while it is not verified, they wait for the user's Pay; a payment the user approves remains possible (Q22). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
-| R24 | A credit that a service did not accept pays only that contact's later requests. A return is opened with the mint before any credit is sent, and credits sent in a return are not spent again (Q30). | U2, U8 |
+| R24 | A credit that a service did not accept pays only that contact's later requests, and is returned only under R18 (Q32). A return is opened with the mint before any credit is sent, and credits sent in a return are not spent again (Q30). | U2, U8 |
 
 What each party learns:
 
@@ -144,6 +147,7 @@ What each party learns:
 | A contact presenting the evidence of another connection | Show "TEE verified": the report data binds the security code of this connection (R20) |
 | A contact presenting earlier evidence of this connection | Answer "Check again" with it: the report data binds the new challenge (R21) |
 | A service whose certificate states TEE evidence | Show no TEE header by sending no evidence (R21, Q24) |
+| A contact without verified evidence of the current security code | Show "TEE verified" (R20) |
 
 ## System design
 
@@ -196,8 +200,8 @@ sequenceDiagram
   participant Mint
   participant Support as SimpleX Chat Ltd support
   App->>Mint: return of a web purchase of the last 14 days and its destination, signed by its purchase key
-  Mint-->>App: return opened
-  App->>Mint: the unspent credits, signed by the purchase key
+  Mint-->>App: return opened, accepted until the end of the 14 days
+  App->>Mint: the unspent credits, signed by the purchase key, before that end
   Mint->>Mint: spend each credit once, record the return and its destination
   Mint-->>App: returned, refund recorded
   Support->>Mint: refund paid to the card or the address, recorded
@@ -278,11 +282,13 @@ stateDiagram-v2
   Held --> Returning: return opened, within 14 days of a web purchase
   Returning --> Returned: accepted by the mint
   Returning --> Refused: refused by the mint, Contact support
+  Returning --> Held: return not opened, or not sent by the end of the 14 days
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
-  Sent --> Bound: not accepted by the service, kept for that contact (R24)
+  Sent --> Bound: not accepted by the service, or not sent, kept for that contact (R24)
   Bound --> Sent: payment to that contact
-  Sent --> Held: not sent
+  Bound --> Returning: return when credits stop being accepted (R18, Q32)
+  Sent --> Held: not sent, a held credit
   Sent --> Unconfirmed: no result by the end of quarter q + 4
   Held --> Expired: end of quarter q + 4
   Bound --> Expired: end of quarter q + 4
