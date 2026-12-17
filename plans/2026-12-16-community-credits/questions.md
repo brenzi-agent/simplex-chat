@@ -93,3 +93,17 @@ and the giver's credits are `gifted`, a final state (§2.1).
   A gift to a contact who never opens the app is spent by neither person and expires.
 
 Recommendation: A.
+
+## Q14. The purchases among which a spent credit hides
+
+A credit names its key month (3-spec.md §1.2), so SimpleX Chat Ltd, as seller and as the AI chatbot,
+can narrow a spend to the purchases of that month, and by time to those just before it.
+
+- **A. Monthly keys.** A spend hides among the month's purchases;
+  a credit expires 12 to 13 months after its purchase (D4, R2).
+- **B. Quarterly keys.** The sets are three times larger; a credit expires 12 to 15 months after its purchase,
+  and a release holds 8 keys.
+
+Both leave the narrowing by time, which is the larger while sales are few.
+
+Recommendation: A.

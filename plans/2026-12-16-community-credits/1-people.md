@@ -86,6 +86,20 @@ What each party learns:
 | The giver of a gift | Whether the gift was accepted or declined | The recipient's balance and how the credits are spent |
 | Other contacts and groups | Nothing about credits | Whether the user holds any |
 
+## Threat model
+
+| Party | Prevented | Remains |
+|---|---|---|
+| SimpleX Chat Ltd, as seller and mint | A spent credit linked to its purchase (R4); a credit seen before it is spent; who gives credits to whom (R13); a payment without the user's approval (R7) | A spent credit names its key month (Q14); timing, while sales are few; credits refused, though not those of a chosen user (D1) |
+| The AI chatbot | A payment beyond $1 a request without approval or the monthly limit (R7) | Its contacts' payments and their key months; with the sales records, the narrowing of the row above |
+| An impostor service | A payment to a contact whose certificate does not name the short link the user connected through (D13, D17) | A stolen authority key, until an app release replaces it |
+| A contact | The recipient's spending followed after the exchange (R13); a payment request (D13) | Credits spent by the giver before Accept, or exchanged by the recipient after Decline (R15); the amount and key months of a gift |
+| A buyer in bad faith | A second spend (R5); a second purchase from one store transaction or code; an expiry extended by an exchange | A store refund after spending, at most $50 a purchase (D6, D7) |
+| SMP servers and network observers | Payments, gifts and requests to the mint read or attributed (R8) | The traffic of any SimpleX message |
+| App stores and payment processors | How the credits are spent | That an account bought credits |
+| A person with the device or its export | Credits read from the database without its passphrase | Credits in an open database (D9); the history of hidden profiles (D14) |
+| A quantum computer | A spent credit linked to its purchase (R4) | A forgery for a key still accepted (D16, R2) |
+
 ## System design
 
 The mint is a part of simplex-store-service, which already sells supporter badges by card, Bitcoin, Monero
