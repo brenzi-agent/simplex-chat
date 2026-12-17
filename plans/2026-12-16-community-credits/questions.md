@@ -1,7 +1,7 @@
 # Questions
 
-Open: Q3, Q17, Q20 to Q26 and Q28 to Q31. Each answered question is a decision in [2-decisions.md](2-decisions.md).
-Q17, Q20, Q21, Q24 to Q26 and Q28 to Q31 were found in the reviews of the plan,
+Open: Q3, Q17, Q20 to Q26 and Q28 to Q34. Each answered question is a decision in [2-decisions.md](2-decisions.md).
+Q17, Q20, Q21, Q24 to Q26 and Q28 to Q34 were found in the reviews of the plan,
 Q22 and Q23 in the design of the TEE header (D22); the plan follows their recommendations until they are answered.
 
 ## Q3. May users send credits to each other?
@@ -144,5 +144,45 @@ the app accepts a quarter within 24 hours of the hand-over (R4).
   gives credits of that quarter.
 - **B. The quarter of the store's purchase date.** The mint reads the date from the verified receipt,
   and the app's window for the quarter follows that date.
+
+Recommendation: A.
+
+## Q32. The return of credits kept for a service contact
+
+A credit that a service did not accept is kept for that contact (R24, Q30): it pays only that contact's later requests,
+also after the contact is deleted, when it pays nothing (3-spec.md §2.1).
+
+- **A. Never returned.** A return of a purchase (R17) and a return when SimpleX Chat Ltd stops accepting credits (R18)
+  leave such credits out.
+- **B. Returned with the purchase.** A return of a purchase takes them, and its refund names
+  the credits kept for that contact together with the purchase.
+- **C. Returned only when SimpleX Chat Ltd stops accepting credits.** A return of a purchase leaves them out;
+  the return of R18 takes them, also those of a deleted contact.
+
+Recommendation: C.
+
+## Q33. A hidden profile's entries in the shared history
+
+All profiles share one balance, and the history lists the entries of every profile, hidden profiles included (D14).
+Each entry names its profile (3-spec.md §4.4).
+
+- **A. "Hidden profile", without the name.** The history shows a hidden profile's entries under that label,
+  and its filter lists them under the same label.
+- **B. The profile's name.** The history shows the hidden profile's name with its entries.
+- **C. Shown once the profile is unlocked.** A hidden profile's entries are left out of the history
+  until the profile is unlocked; this changes D14.
+
+Recommendation: A.
+
+## Q34. The end of a return
+
+A return opens with the mint before any credit is sent (R24), and the app sends the credits
+in batches when it runs (3-spec.md §2.7).
+
+- **A. Until the end of the 14 days from the payment.** The mint accepts the credits of a return
+  until the end of the same 14 days within which the return opens; credits the app has not sent by then
+  stay in the balance.
+- **B. 24 hours after the return opens.** The mint accepts the credits of a return for 24 hours from its opening;
+  credits the app has not sent by then stay in the balance.
 
 Recommendation: A.
