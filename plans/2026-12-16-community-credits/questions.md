@@ -1,7 +1,8 @@
 # Questions
 
-The questions of part 1 are answered; each answer is a decision in [2-decisions.md](2-decisions.md).
-The questions below were found while part 3 was drafted, and Q11 and Q12 from the gifts of D8.
+All questions are answered; each answer is a decision in [2-decisions.md](2-decisions.md):
+Q7 D14, Q8 D15, Q9 D17, Q10 D16, Q11 D18, Q12 D19, Q13 D20.
+The questions below were found while part 3 was drafted, and Q11 to Q13 from the gifts of D8.
 
 ## Q7. One balance per profile, or one per app?
 

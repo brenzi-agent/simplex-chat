@@ -18,6 +18,12 @@
 - **D8 (Q3).** A user sends credits to a contact as a gift in their chat. 16 Dec 2026, plan page.
 - **D9 (Q2).** Credits are kept only in the chat database; its export and migration preserve them.
   16 Dec 2026, plan page.
+- **D14 (Q7).** All profiles of an app share one balance; the history lists the payments of every profile,
+  hidden profiles included, and is filtered by profile on request. 17 Dec 2026, plan page.
+- **D15 (Q8).** An app release holds the public signing keys of the 24 months from its release.
+  17 Dec 2026, plan page.
+- **D16 (Q10).** Credits are signed with the blind RSA signatures of RFC 9474 and 2048-bit keys.
+  17 Dec 2026, plan page.
 
 ## Purchase
 
@@ -31,3 +37,14 @@
   or turns on automatic approval for that service. 16 Dec 2026, conversation.
 - **D13 (Q1).** The app pays only services of SimpleX Chat Ltd whose address is signed by a SimpleX key
   that the app holds. 16 Dec 2026, plan page.
+- **D17 (Q9).** The app pays a service only in a contact made through the service's short link;
+  in another contact of the service, the payment request directs the user to connect through that link.
+  17 Dec 2026, plan page.
+
+## Gifts
+
+- **D18 (Q11).** A gift takes the giver's newest credits. 17 Dec 2026, plan page.
+- **D19 (Q12).** A gift holds up to the giver's whole balance; a gift larger than one message
+  is sent in several messages and shown as one item. 17 Dec 2026, plan page.
+- **D20 (Q13).** The recipient accepts or declines a gift. A declined gift returns to the giver,
+  and the giver can withdraw a gift that is not yet accepted. 17 Dec 2026, plan page.
