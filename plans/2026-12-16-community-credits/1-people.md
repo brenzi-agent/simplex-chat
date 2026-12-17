@@ -35,7 +35,8 @@ TEE detail sheet](images/1-01-screens.png)
    automatic payments,
    the history of every profile, a hidden profile's entries as "Hidden profile" (Q33), filtered by profile;
    on a web purchase of the last 14 days, Return unused credits, and on a store purchase of the last 14 days,
-   a link to the store's refund page.
+   a link to the store's refund page; when SimpleX Chat Ltd stops accepting credits,
+   "Return them by <date>" with Return all credits (R18).
 2. **Buy credits**: packs of $5, $10, $20 and $50, each with the date until which its credits are accepted,
    paid in the app store or on the web page.
 3. **Payment request** in a service's chat: Pay $1, Not now,
@@ -87,6 +88,9 @@ TEE detail sheet](images/1-01-screens.png)
   "Checking…" → the bot sends new evidence for a new random challenge → "✓ TEE verified", or "TEE not verified".
   While the header is checking, automatic payments to the service wait, for up to a day;
   while it is not verified, they wait for the user's Pay, and its payment requests show the state (Q22).
+- **F8, credits stop being accepted (U8, R18):** Community Credits shows "SimpleX Chat Ltd stops accepting credits;
+  return them by <date>" → Return all credits → an address in Bitcoin or Monero → "Returning…" →
+  "Returned, refund recorded" → "Refunded" once SimpleX Chat Ltd has paid it.
 
 ## Principles and rules
 
@@ -94,7 +98,7 @@ TEE detail sheet](images/1-01-screens.png)
 |---|---|---|
 | R1 | A credit is worth $1. One denomination exists. | U1, U2 |
 | R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. For a code from the web page, q is the quarter in which its payment settled, and the code is redeemed by the end of quarter q + 1 (Q25); for a store purchase, q is the quarter in which the app hands its receipt to the mint (Q31). | U1, U5 |
-| R3 | The app spends its oldest credits first. | U4, U5 |
+| R3 | The app spends its oldest credits first; a payment to a contact spends the credits kept for that contact (R24) before the others. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. The app accepts the key quarter of a purchase only around the time of the purchase: for a store purchase, the quarters of the day before, the day and the day after; for a code, the current or the previous quarter, that of its payment. | U1, U6 |
 | R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
 | R6 | The app pays only services whose address is signed by a SimpleX key that the app holds, in a contact made through that address (D17); a service's address is a contact address (Q20). | U2 |
@@ -109,21 +113,22 @@ TEE detail sheet](images/1-01-screens.png)
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, labelled "Hidden profile" without their names (Q33), and is filtered by profile. | U4 |
 | R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives in the same currency (Q28); the mint accepts them until the end of those 14 days, and credits the app has not sent by then stay in the balance (Q34); a store purchase is refunded by its store. | U8 |
-| R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the held credits and the credits kept for a contact (R24, Q32) are returned and refunded to an address the user gives. | U8 |
+| R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the app shows the date until which they are returned, and the held credits and the credits kept for a contact (R24, Q32) are returned and refunded to an address the user gives. | U8 |
 | R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt with the date to redeem the code by; Buy credits in the apps shows the expiry date. | U1, U5 |
 | R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release and the provider releases that the bot accepted (D24). | U9 |
 | R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (Q24). | U9 |
 | R22 | While the header is checking, automatic payments to the contact wait, for up to a day; while it is not verified, they wait for the user's Pay; a payment the user approves remains possible (Q22). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
-| R24 | A credit that a service did not accept pays only that contact's later requests, and is returned only under R18 (Q32). A return is opened with the mint before any credit is sent, and credits sent in a return are not spent again (Q30). | U2, U8 |
+| R24 | The app spends a credit that a service did not accept only on that contact's later requests, and returns it only under R18 (Q32). The app opens a return with the mint before it sends any credit, and spends no credit that it sent in a return (Q30). | U2, U8 |
+| R25 | The mint keeps the records and the metrics of credits by UTC day, without a finer time: purchases and returns with their day, spends without a day, and counts of closed days (Q35). | U1, U6 |
 
 What each party learns:
 
 | Party | Learns | Cannot learn |
 |---|---|---|
-| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their quarter; for a return, the number of credits returned and the refund's destination | Where and when those credits are spent |
+| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed, their quarter and the day of the purchase (R25); for a return, the number of credits returned and the refund's destination | Which spends a purchase funded, from the credits' signatures (R4) |
 | A SimpleX service, such as the AI chatbot | Its contact's payments: their credits, quarters and times | The contact's purchases, balance and other payments |
-| SimpleX Chat Ltd, as redeemer | A credit, its quarter and the time it is redeemed or exchanged; the service it paid | Which payment it came from; who gave or received it; the app's network address |
+| SimpleX Chat Ltd, as redeemer | A credit, its quarter and the service it paid, when the service redeems or exchanges it; the mint keeps daily counts of them (R25) | Which payment it came from, from its signature (R4); who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
 | The recipient of a gift (Q3) | The amount and the quarter of the gifted credits | The giver's balance and purchases |
 | The giver of a gift (Q3) | Whether the gift was accepted or declined | The recipient's balance and how the credits are spent |
@@ -134,7 +139,7 @@ What each party learns:
 
 | Party | Cannot |
 |---|---|
-| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase (R4); place a purchase in a key quarter other than those of its time (R4); see a credit before it is spent (R4); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) |
+| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase by its signature (R4); place a purchase in a key quarter other than those of its time (R4); see a credit before it is spent (R4); keep a time finer than a UTC day in the credit records and metrics of the mint (R25); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) |
 | The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7) |
 | A contact presenting another service's profile | Receive a payment: the app pays only a contact whose certificate names the short link the user connected through (D13, D17) |
 | A contact, as giver or recipient (Q3) | Follow the recipient's spending after the exchange (R13); request a payment (D13) |
@@ -142,7 +147,7 @@ What each party learns:
 | SMP servers and network observers | Read or attribute payments, gifts and requests to the mint (R8) |
 | App stores and payment processors | See how the credits are spent |
 | A person with the device or its export | Read credits from the database without its passphrase (D9) |
-| A quantum computer | Link a spent credit to its purchase (R4) |
+| A quantum computer | Link a spent credit to its purchase by its signature (R4) |
 | The host and the cloud of the AI chatbot's bot | Run an image that no release statement names, or one with debugging, and show "TEE verified" (R20) |
 | A contact presenting the evidence of another connection | Show "TEE verified": the report data binds the security code of this connection (R20) |
 | A contact presenting earlier evidence of this connection | Answer "Check again" with it: the report data binds the new challenge (R21) |
@@ -161,7 +166,7 @@ flowchart TB
   A["SimpleX app<br/>wallet in chat core"] -- "service request:<br/>blinded credits + payment" --> M
   M["Mint: simplex-store-service<br/>SimpleX Chat Ltd · quarterly signing keys"] -- "blind signatures" --> A
   A -- "service request:<br/>return of unspent credits" --> M
-  M -- "return recorded, refund status" --> A
+  M -- "return recorded, refund status,<br/>date until which returns are open" --> A
   A -- "chat: credit for a payment request" --> B
   B["SimpleX service<br/>AI chatbot"] -- "service request:<br/>redeem credit" --> M
   M -- "redeemed or refused" --> B
