@@ -1,8 +1,8 @@
 # Questions
 
-Open: Q3, Q17, Q20 to Q26. Each answered question is a decision in [2-decisions.md](2-decisions.md).
-Q17, Q20, Q21 and Q24 to Q26 were found in the reviews of the plan, Q22 and Q23 in the design of the TEE header (D22);
-the plan follows their recommendations until they are answered.
+Open: Q3, Q17, Q20 to Q26, Q28 and Q29. Each answered question is a decision in [2-decisions.md](2-decisions.md).
+Q17, Q20, Q21, Q24 to Q26, Q28 and Q29 were found in the reviews of the plan,
+Q22 and Q23 in the design of the TEE header (D22); the plan follows their recommendations until they are answered.
 
 ## Q3. May users send credits to each other?
 
@@ -99,5 +99,26 @@ The app accepts reports signed by a VCEK, the key of one AMD chip (3-spec.md §1
   a report signed by a VLEK fails with `TFSigningKey`.
 - **B. Also hosts whose reports a VLEK signs.** Step 7 adds AMD's VLEK certificate chain and its rules,
   so that hosts that sign with a VLEK, such as AWS EC2, are accepted.
+
+Recommendation: A.
+
+## Q28. The currency of a refund of a crypto payment
+
+A code paid in Bitcoin or Monero is refunded to an address that the user gives (D7, R17);
+the mint knows the currency that paid (3-spec.md §1.4).
+
+- **A. The currency that paid.** A Bitcoin payment is refunded in Bitcoin and a Monero payment in Monero;
+  the app asks for an address in that currency.
+- **B. Either currency.** The user chooses Bitcoin or Monero for the refund.
+
+Recommendation: A.
+
+## Q29. A payment request while its automatic payment waits
+
+An automatic payment waits to be sent while the service's links are checked, its TEE header is checking,
+or the app is not running (3-spec.md §2.5).
+
+- **A. "Pending", with "Pay now".** The request shows "Pending"; "Pay now" sends the waiting payment at once.
+- **B. Pay until it is sent.** The request shows Pay, as without automatic payment, until the payment is sent.
 
 Recommendation: A.
