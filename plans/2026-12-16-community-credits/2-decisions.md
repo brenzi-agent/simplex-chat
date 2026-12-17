@@ -29,8 +29,8 @@
 ## Purchase
 
 - **D10.** Credits are bought on the web page badges.simplex.chat and by in-app purchase. 16 Dec 2026, conversation.
-- **D11.** On iOS, credits are sold under Apple's entitlement for expiring consumables of generative AI apps,
-  with the expiry reminders shown in the app. 16 Dec 2026, conversation.
+- **D11.** On iOS, credits are App Store consumables that expire, with the expiry reminders shown in the app.
+  16 Dec 2026, conversation.
 
 ## Payment
 
