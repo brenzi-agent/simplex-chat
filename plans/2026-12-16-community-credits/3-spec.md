@@ -228,9 +228,10 @@ XPayResult :: {msgId :: SharedMsgId, results :: NonEmpty RedeemResult} -> ChatMs
   for one request with other credits, and the cases of §2.6. A credit answered `RRNotRequested` becomes `bound`
   to the contact: the app spends it only on that contact's later requests (§2.1, Q30).
 - An `x.pay` delivered again, with the credits of the request's redemption, is answered from that redemption (§2.6).
-- The app applies `x.pay.result` only to a payment in `pending` and to its credits in `sent` with that payment
-  (`credits.credit_payment_id`); the app ignores another `x.pay.result`, such as a second answer
-  to an `x.pay` sent again.
+- The app applies `x.pay.result` only to a payment in `pending` or `unconfirmed` and to its credits in `sent`
+  or `unconfirmed` with that payment (`credits.credit_payment_id`); a result after the end of the credits'
+  acceptance, which the mint's 7 days allow (§2.4), makes an `unconfirmed` payment `paid` or `refused`;
+  the app ignores another `x.pay.result`, such as a second answer to an `x.pay` sent again.
 - The payment is `paid` when `amount` of its credits are answered `RRRedeemed`; `refused` when fewer are
   and one is answered `RRAlreadySpent`, `RRKeyExpired` or `RRBadSignature`; otherwise it is deleted,
   and the request item is payable by Pay again. Its credits answered `RRNotRequested` are `bound` in each case.
@@ -501,7 +502,7 @@ offered      credits.status = 'offered'       exchanged or refused, by the recip
                                               refused, by x.gift.status withdrawn
 redeemed     credits.status = 'redeemed'      —
 returned     credits.status = 'returned'      —
-unconfirmed  credits.status = 'unconfirmed'   —
+unconfirmed  credits.status = 'unconfirmed'   redeemed or refused, by a later x.pay.result (§1.5)
 given        credits.status = 'given'         —
 exchanged    credits.status = 'exchanged'     —
 declined     credits.status = 'declined'      —
@@ -519,6 +520,8 @@ stateDiagram-v2
   sent --> bound: RRNotRequested, or send of x.pay refused for a credit claimed bound
   sent --> held: send of x.pay refused for a credit claimed held
   sent --> unconfirmed: quarter's acceptance ended without a result
+  unconfirmed --> redeemed: a later x.pay.result, RRRedeemed
+  unconfirmed --> refused: a later x.pay.result, RRAlreadySpent, RRKeyExpired, RRBadSignature
   bound --> sent: payment to its contact, claimed atomically
   held --> expired: computed, one hour before the end
   bound --> expired: computed, one hour before the end
@@ -740,7 +743,7 @@ pending      'pending'                paid or refused, by x.pay.result; deleted,
                                       awaiting or deleted, when the send of its x.pay is refused
 paid         'paid'                   —
 refused      'refused'                —
-unconfirmed  'unconfirmed'            —
+unconfirmed  'unconfirmed'            paid or refused, by a later x.pay.result (§1.5)
 ```
 
 ```mermaid
@@ -755,6 +758,8 @@ stateDiagram-v2
   pending --> refused: x.pay.result, fewer redeemed and a credit refused
   pending --> [*]: x.pay.result, fewer redeemed and none refused, credits bound, the item payable
   pending --> unconfirmed: acceptance of its credits ended without a result
+  unconfirmed --> paid: a later x.pay.result, amount credits RRRedeemed
+  unconfirmed --> refused: a later x.pay.result, a credit refused
   pending --> awaiting: automatic, send of x.pay refused, credits restored
   pending --> [*]: Pay, send of x.pay refused, credits restored, the item payable
   pending --> pending: x.pay sent again with the same credits
@@ -858,6 +863,19 @@ A code of the mint other than a transient code of §2.3, such as `bad_request` o
 makes the redemption `done`, every credit answered `RRNotRequested`; a transient code is retried.
 `APIGetCreditRedemptions` (§4.4) lists the redemptions of a contact, so the bot's code reads them after a restart.
 
+The records of a bot core follow R25 (Q36):
+
+- A redemption row keeps the UTC day of its `x.pay`, `created_on`, and no time (§5.2).
+- While it is `pending`, `credits` holds the credits, which a retry sends again; once it is `done`,
+  `credits` holds their message hashes and `results` the mint's answer, which a repeated `x.pay` is compared with
+  and answered from.
+- The core deletes the message row of a processed `x.pay` in the transaction that writes its redemption
+  (`deleteRcvMessage`, Store/Messages.hs:403-404, as `deleteRcvMsg` does at Subscriber.hs:1773);
+  its delivery row is deleted with it (`msg_deliveries` references `messages` ON DELETE CASCADE,
+  chat_schema.sql:710-720). Other received messages are kept 30 days with their times
+  (Store/Messages.hs:337-347, Commands.hs:6738-6741).
+- `APIGetCreditRedemptions` returns each redemption with its day.
+
 ### 2.7 A return of unspent credits (D7)
 
 ```
@@ -866,8 +884,8 @@ opening    'opening'               returning, when the mint opens the return;
                                    deleted, its credits held again, when the mint refuses to open it;
                                    opening, after a transient error
 returning  'returning'             returning, while batches remain before the deadline, or after a transient error;
-                                   recorded, when every batch sent is answered, the others held again at the deadline,
-                                   and one was accepted;
+                                   recorded, when every batch sent is answered, the credits of no batch
+                                   held again one hour before the deadline, and one batch was accepted;
                                    refused, when every batch sent is answered and none was accepted;
                                    lapsed, when the deadline passes before any batch is sent, its credits held again
 recorded   'recorded'              refunded, when the mint reports the refund paid
@@ -883,8 +901,8 @@ stateDiagram-v2
   opening --> opening: transient error, retried with the same return key
   opening --> [*]: opening refused, no credit sent, credits held again
   opening --> returning: return opened by the mint, with its deadline
-  returning --> returning: next batch before the deadline, or a transient error retried with the same return key
-  returning --> recorded: every batch sent answered, unsent credits held again, one accepted
+  returning --> returning: next batch numbered before the deadline, or a numbered batch sent again after an error or a restart
+  returning --> recorded: every numbered batch answered, credits without a number held again, one accepted
   returning --> refused: every batch sent answered, none accepted, Contact support
   returning --> lapsed: the deadline passed before any batch was sent, credits held again
   recorded --> refunded: the refund is paid
@@ -904,27 +922,33 @@ stateDiagram-v2
     or `RDCryptoAddress` in another currency than the one that paid (Q28);
   - of a purchase whose return is open or recorded already, unless the request repeats the open return's key
     and destination, which is answered `RSOpen` or `RSRecorded` again.
-- The return's deadline is the deadline of its opening (Q34); a return without a purchase has none
-  while returns are open. The opening's answer names it (`acceptUntil`, §4.2).
+- The return's deadline is the deadline of its opening (Q34); for a return without a purchase,
+  it is `open_returns_until` (§6). The opening's answer names it (`acceptUntil`, §4.2), and the app stores it
+  in `credit_returns.accept_until` (§5.2).
 - The credits are then sent in batches of at most 16, signed by the same key (`STCReturnCredits`),
   and each batch is answered per credit, in this order:
   - a credit spent before by this return's key is answered `RRRedeemed`, so a batch repeated after a lost reply,
     at any later time, gets the same answer;
-  - a batch with a new spend more than a day after the deadline, or, without a purchase, once returns are closed,
-    with a credit of another quarter than the purchase's,
+  - a batch with a new spend more than a day after the deadline, with a credit of another quarter than the purchase's,
     or whose new spends, with the return's earlier spends, exceed the purchase's credits,
     is answered `bad_request`;
   - each other credit is spent as in a redemption (§2.4).
-- The app sends no new batch later than one hour before the deadline. A credit that it has not sent by then
-  is `held` again, as the mint has not seen it. A batch sent before then is sent again after a transient error,
-  also after the deadline, and the mint accepts its new spends until a day after the deadline.
-- A credit that the app sent in a batch is not `held` again: a batch answered `bad_request` makes its credits
+- Each batch has a number, written to its credits (`credits.return_batch`, §5.2) in the transaction that precedes
+  its `STCReturnCredits`. The agent sends a service request only while the request's waiter is held in memory
+  (simplexmq Agent.hs:2295-2300, `serviceRequests`), so a credit without a batch number has not reached the mint.
+- The app sends no new batch later than one hour before the deadline. A credit without a batch number by then
+  is `held` again, as the mint has not seen it. A batch with a number, sent or not, is sent again after
+  a transient error and after a restart, also after the deadline, and the mint accepts its new spends
+  until a day after the deadline. These rules apply alike to a return without a purchase.
+- A credit with a batch number is not `held` again: a batch answered `bad_request` makes its credits
   `refused`, and the app shows "Contact support" with the return's reference.
 - The app keeps the return `returning` until every batch sent is answered, then `recorded` with the credits
   that the mint accepted, `refused` without any, or `lapsed` when no batch was sent before the deadline.
 - A return without a purchase, of the held credits and the bound credits not expired (Q32), is signed by a new key
   and names `RDCryptoAddress`. The mint opens it only while its configuration opens such returns
   (`[credits] open_returns_until`, §6): when SimpleX Chat Ltd stops accepting credits before they expire.
+  While `open_returns_until` is set, the mint answers a new spend of a redemption `RRKeyExpired`,
+  and a repeat from its spends (§2.4), so held and bound credits stay returnable.
   The app learns it from `STCCreditsStatus` (§4.2), asked by the credits worker once a day while the app holds
   held or bound credits, and shows Return all credits with the date (R18, F8).
   A return of a purchase takes held credits only.
@@ -1030,7 +1054,7 @@ sequenceDiagram
 - `keyQuarter` of later batches is ignored: the purchase's stored quarter signs them.
   Signatures whose `keyQuarter` differs from it refuse the purchase (§2.3).
 - A code paid in an earlier quarter takes the `else` branch once: the mint names the code's quarter (§2.4).
-- `CreditSignatures` of a code purchase names the code's payment, card or crypto, and its settlement time
+- `CreditSignatures` of a code purchase names the code's payment, card or crypto, and the UTC day of its payment
   (`codePaid`, §4.2), which the app stores with the purchase for its return (§2.7).
 
 ### 3.2 Paying
@@ -1084,9 +1108,9 @@ sequenceDiagram
 ```
 
 - A refused opening sends no credit, and the claimed credits are held again; a refused batch makes its credits
-  refused; credits not sent by an hour before the deadline are held again (§2.7).
-- A return without a purchase follows the same steps, signed by a new key and opened only while returns are open,
-  which the app learns from `STCCreditsStatus` (§4.2).
+  refused; credits without a batch number an hour before the deadline are held again (§2.7).
+- A return without a purchase follows the same steps, signed by a new key, opened only while returns are open,
+  which the app learns from `STCCreditsStatus` (§4.2), with `acceptUntil` = `open_returns_until`.
 - A purchase funded by the App Store or Google Play shows a link to the store's refund page in place of Return.
 
 ### 3.4 Gifting, step 6
@@ -1217,8 +1241,8 @@ STPCreditsStatus {returnsOpenUntil :: Maybe UTCTime}
 - `STPCreditKeyQuarter` answers a first batch of another quarter than the mint accepts (§2.4):
   the current quarter for a store receipt, the code's quarter for a code.
   The app accepts the named quarter only within its window (§2.3).
-- `codePaid` of both responses is the code's payment and its settlement time for a purchase funded by a paid code,
-  and `Nothing` for a store receipt or a code issued free (§1.4).
+- `codePaid` of both responses is the code's payment and the UTC day of its payment, `paidOn`,
+  for a purchase funded by a paid code, and `Nothing` for a store receipt or a code issued free (§1.4).
 - A request with `funding` holds at most 8 blinded messages, a request without it at most 16,
   and a redemption or a return at most 16 credits (§4.3). The app's first batch holds 5 for a code
   and the pack's credits up to 8 for a store purchase (§2.3).
@@ -1228,7 +1252,8 @@ STPCreditsStatus {returnsOpenUntil :: Maybe UTCTime}
 - The envelope's `purchaseKey` is the request's signing key, which the agent verifies
   (simplexmq plans/2026-07-24-signed-service-requests.md):
   a purchase key for `STCIssueCredits`, a redeemer key for `STCRedeemCredits`,
-  a purchase key or a new return key for `STCOpenReturn`, `STCReturnCredits` and `STCReturnStatus`.
+  a purchase key or a new return key for `STCOpenReturn`, `STCReturnCredits` and `STCReturnStatus`,
+  and no key for `STCCreditsStatus`.
   The dispatch already refuses a `purchaseKey` other than the verified key (Service.hs:707-709).
 - `STCRedeemCredits` is answered only for a key listed in `[credits] redeemer_keys`; other keys get `bad_request` (R5).
 - `STCOpenReturn` and `STCReturnCredits` follow §2.7, whose refusals are answered `bad_request`.
@@ -1239,10 +1264,13 @@ STPCreditsStatus {returnsOpenUntil :: Maybe UTCTime}
   before any other check, so a batch repeated after a lost reply gets the same answer.
   `STCReturnStatus` answers the return of its key with empty `results`.
 - `acceptUntil` of `STPCreditsReturned` is the return's deadline: the end of the 14th UTC day after the day
-  of the code's payment, `paid_on` (Q34), and `Nothing` for a return without a purchase,
-  whose spends are accepted while returns are open.
+  of the code's payment, `paid_on` (Q34), and `open_returns_until` for a return without a purchase (§2.7);
+  it is `Nothing` only in the answers of `STCReturnStatus` for a return already recorded.
 - `STCCreditsStatus` is answered with `STPCreditsStatus {returnsOpenUntil :: Maybe UTCTime}`: the time
   until which returns without a purchase are open (`[credits] open_returns_until`, §6), or `Nothing` (R18).
+  The app sends it without a signing key (`purchaseKey = Nothing`), so that it names no purchase, return or profile;
+  the dispatch answers it before the rule that requires a known key for other commands (Service.hs:734-740),
+  as `purchaseKey` is optional for the catalog (StoreService.hs:74).
 - Errors reuse `StoreServiceErrorCode`: `product_unavailable` for a store product without a pack,
   and `code_invalid`, `code_used` and `code_expired` for credit codes as for badge codes.
   The classes of codes are those of §2.3.
@@ -1453,7 +1481,7 @@ data CreditRedemption = CreditRedemption
     status :: CreditRedemptionStatus,
     paid :: Int,
     results :: [RedeemResult],
-    createdAt :: UTCTime
+    createdOn :: Day
   }
 
 data CreditRedemptionStatus = CRDPending | CRDDone
@@ -1695,7 +1723,7 @@ CREATE TABLE @credit_spends(
   spent_by BLOB NOT NULL,
   request_ref BLOB NOT NULL,
   PRIMARY KEY(key_quarter, message_hash)
-) STRICT;
+) WITHOUT ROWID, STRICT;
 
 CREATE TABLE @credit_returns(
   credit_return_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1739,14 +1767,23 @@ CREATE INDEX @idx_credit_purchases_code ON @credit_purchases(credit_code_id);
   and `opened_on` is the day of the opening. The return's deadline is the end of the 14th UTC day
   after its code's `paid_on`, and new spends are accepted until a day after it (§2.7, Q34).
 - `credit_counts` counts per UTC day and key quarter the credits signed (`kind` `issued`), redeemed (`redeemed`),
-  returned (`returned`) and, in step 6, exchanged (`exchanged`), incremented in the transaction that writes them;
+  returned (`returned`) and, in step 6, exchanged (`exchanged`), incremented in the transaction that writes them
+  by `INSERT … ON CONFLICT (day, key_quarter, kind) DO UPDATE SET count = count + excluded.count`,
+  one statement per row, rows in key order, on PostgreSQL and SQLite alike;
   the credit metrics read only the days before the current one (R12, R25).
+- `credit_spends` is `WITHOUT ROWID` in SQLite, so its rows are stored in key order (R25, Q38);
+  the SQLite schema of the chat core has such tables (chat_schema.sql:76).
+- A credit invoice has the invoice kind `credits` (Q37): `InvoiceKind` gains `IKCredits` and `InvoiceProduct`
+  `IPCredits {credits}` (Store/Invoices.hs:117-137), whose product row is `@credit_code_invoices`
+  (`readInvoiceProduct`, Invoices.hs:488-499); `paymentConfigs` gives it the badges' `[btcpay]` and `[stripe]`
+  accounts (Web/Http.hs:480-481, Service.hs:326-328), and the poller lists its invoices with theirs
+  (`accounts`, Poller.hs:186). Its settlement writes the code paid (Orders.hs:115, 203).
 - A code issued free by support holds at least 5 credits, the first batch of a code purchase (§2.3, §6).
 - The migration has a down migration, and the store service schema dumps (tests/Test.hs:107, 126)
   are written again by the tests: apps/simplex-store-service/src/StoreService/Store/Postgres/store_service_schema.sql
   and its SQLite counterpart.
-- Issuances and spends are stored without a time or a day (Q17); a return keeps the day of its opening,
-  which support reads.
+- Issuances and spends are stored without a time or a day (Q35); a return keeps the day of its opening,
+  which support reads. R25 covers the stored values, the logs (§6) and the metrics (Q38).
 - Step 6 uses these tables: an exchange is a purchase with neither `payment_id` nor `credit_code_id`,
   and the `spent_by` of its spends is its purchase key, with an empty `request_ref`.
 - One store transaction funds one purchase of any product:
@@ -1793,6 +1830,7 @@ CREATE TABLE credit_returns(
   credits INTEGER NOT NULL,
   refund_to TEXT NOT NULL,
   status TEXT NOT NULL,
+  accept_until TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
@@ -1833,6 +1871,7 @@ CREATE TABLE credits(
   status TEXT NOT NULL,
   credit_payment_id INTEGER REFERENCES credit_payments ON DELETE SET NULL,
   credit_return_id INTEGER REFERENCES credit_returns ON DELETE SET NULL,
+  return_batch INTEGER,
   bound_contact_id INTEGER REFERENCES contacts ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -1853,8 +1892,7 @@ CREATE TABLE credit_redemptions(
   credits TEXT NOT NULL,
   status TEXT NOT NULL,
   results TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  created_on TEXT NOT NULL
 ) STRICT;
 
 CREATE UNIQUE INDEX idx_credit_redemptions_request ON credit_redemptions(contact_id, request_msg_id);
@@ -1887,8 +1925,11 @@ ALTER TABLE contact_profiles ADD COLUMN service_certs TEXT;
   of a purchase funded by a store (§2.3), and are null for a code.
 - `contacts.service_link_checked` is null until the check of §1.3, then 1 when the stored links match and 0 otherwise.
 - The migration has a down migration, which Schema dump checks (TESTS.md).
-- `credit_redemptions` is written by a bot core only: `credits` is the JSON of the credits of an `x.pay`,
-  and `results` the JSON of the mint's answer.
+- `credit_redemptions` is written by a bot core only: `credits` is the JSON of the credits of an `x.pay` while
+  the redemption is `pending`, and of their message hashes once it is `done`; `results` is the JSON of the mint's
+  answer; `created_on` is the UTC day of the `x.pay` (R25, Q36, §2.6).
+- `credits.return_batch` is the number of the return batch that holds the credit, written before its
+  `STCReturnCredits` (§2.7); `credit_returns.accept_until` is the opening's `acceptUntil`.
 - `credit_reminders` holds the reminders dismissed by `APIDismissCreditReminder`.
 
 Step 6: new migration `M<date>_credit_gifts`, registered as above:
@@ -1984,8 +2025,8 @@ CREATE TABLE contact_tee(
 - `Simplex.Chat.Library.Subscriber`: `MCPayRequest` from a verified service → `CEvtPayRequested`,
   and, when the contact's automatic payment is on, an `awaiting` payment and a signal to the credits worker (§2.5, R7);
   `CON` of a contact whose profile holds certificates → a signal to the credits worker for the check of §1.3;
-  `x.pay` in a core → the cases of §2.6, a pending redemption and a signal to the credits worker,
-  or, for the same `x.pay` delivered or sent again, the answer from its redemption;
+  `x.pay` in a core → the cases of §2.6, a pending redemption, the `x.pay`'s message row deleted (Q36),
+  and a signal to the credits worker, or, for the same `x.pay` delivered or sent again, the answer from its redemption;
   `x.pay.result` of a pending payment → credit and payment states by the rules of §1.5,
   credits answered `RRNotRequested` bound to the contact, `CEvtPayResult`; another `x.pay.result` changes nothing;
   `RSYNC RSOk` of a contact (Subscriber.hs:728) → a signal to the credits worker for its pending payments (§2.5).
@@ -2035,15 +2076,24 @@ Step 7:
 
 ### Store service
 
-- `StoreService.Service` (Service.hs:704-741): dispatch of `STCIssueCredits` and `STCRedeemCredits`;
+- `StoreService.Service` (Service.hs:704-741): dispatch of `STCIssueCredits`, `STCRedeemCredits`,
+  `STCOpenReturn`, `STCReturnCredits` and `STCReturnStatus`, and of `STCCreditsStatus` without a key,
+  before the rule that requires a known key (Service.hs:734-740);
   `requestLane` (Service.hs:622) sends a first batch funded by Play to the purchase lane, as for badges;
   `product_unavailable` for a `StoreCredits` product in the badge purchase paths (Service.hs:863-865).
+- Logs of credit commands (R25, Q35, Q38): `handleServiceRequest` writes `store service request <id>` and
+  `badge answer: <name>`, and `storeServiceResponse` writes `badge request: <name>`, at `note` (Service.hs:679, 683,
+  710), the default level (Config.hs:261-262). For a credit command these three lines are not written;
+  a failure is written at `error` with the command's name and without the request's id.
 - `StoreService.Credits`, new: issuance with the funding check of `purchaseWithReceipt` (Service.hs:820)
   and the code check of `redeemCode` (Service.hs:763), with the code's quarter (§2.4); redemption;
   returns, their deadline and their refusals (§2.7); deletion of expired spends.
 - `StoreService.Orders` (Orders.hs:203, 280): a credit code written paid with its quarter, payment and expiry (§5.1).
 - `StoreService.Config`: a `[credits]` section with `keys_file`, the quarterly private keys, `redeemer_keys`
-  and `open_returns_until`, a time, unset unless SimpleX Chat Ltd stops accepting credits.
+  and `open_returns_until`, a time, unset unless SimpleX Chat Ltd stops accepting credits;
+  while it is set, new spends of redemptions are answered `RRKeyExpired` (§2.7).
+- `StoreService.Store.Invoices`, `StoreService.Web.Http`, `StoreService.Poller`: the invoice kind `credits`
+  on the badges' payment accounts (§5.1, Q37).
   Startup refuses a key file without the previous, the current and the next quarter, or with a key whose public part
   differs from `creditPublicKeys` of the same quarter, as `checkIssuerKey` and `requireIssuerKey` refuse issuer keys
   (Service.hs:197-218).
@@ -2062,6 +2112,9 @@ Step 7:
   of the days before the current one, `kind` `issued`, `redeemed` or `returned` (R12, R25).
   Credit invoices and store payments are left out of the series of `periodText` (Metrics.hs:199-226),
   whose days and months include the current one.
+  `metricsApp` reads the time by `getCurrentTime` (Metrics.hs:325); `MetricsEnv` gains the clock it reads,
+  `getCurrentTime` in the service and a shifted clock in tests (R25).
+  The metrics table of apps/simplex-store-service/README.md ("Metrics") lists the credit series.
 - The migrations of §5.1.
 - Step 6: dispatch of `STCExchangeCredits`, the exchange in `StoreService.Credits`, and exchanges in the metrics.
 
@@ -2128,9 +2181,13 @@ R4    RFC 9474 test vectors of the deterministic variant; the mint's tables hold
 R25   after a purchase by a code and by a store receipt, a redemption and a return, the credit tables hold no time:
       issuances and spends neither a time nor a day, the other credit rows days in YYYY-MM-DD,
       expires_at a quarter's end;
-      credit_counts holds the day's counts; with the clock shifted, the credit metrics of a scrape on the same day
+      credit_counts holds the day's counts, also after concurrent redemptions of one day (PostgreSQL and SQLite);
+      with the metrics clock shifted, the credit metrics of a scrape on the same day
       hold none of that day's counts, and the next day's scrape holds them; the shared sales series hold
-      no credit invoice or store payment
+      no credit invoice or store payment; the service's log output of a code purchase, a redemption and a return
+      at the default level holds no line of them, and a failed redemption's line holds no request id (Q38);
+      a bot core's redemption rows hold a day and no time, a done row holds message hashes and no credit,
+      and the x.pay's message row is gone after its redemption is written (Q36)
 R5    a second redemption is answered RRAlreadySpent; a redemption repeated with the same redeemer key and request
       reference is answered RRRedeemed; a redemption signed by an unlisted key is answered bad_request;
       a redemption, a return or an exchange that holds one message twice is answered bad_request;
@@ -2188,10 +2245,12 @@ R12   credit_counts and the credit metrics per day and key quarter after issuanc
 R16   one balance for two profiles, a hidden one among them; the history of all profiles and of one profile;
       deleting a profile keeps the credits and deletes its payments; the apps show a hidden profile's entries
       as "Hidden profile", without its name (app tests)
-R17   a return of a card-paid code purchase within 14 days of its payment's settlement: opened without credits,
+R17   a return of a card-paid code purchase before the end of the 14th UTC day after its payment's day:
+      opened without credits,
       its credits returned, the return recorded with RDOriginalPayment, refunded after support records it;
       a second batch of one return adds to it; the opening answered bad_request, no credit sent and the credits
-      held again: a return 14 days or more after the settlement, of a store purchase, of a free code,
+      held again: a return after the end of the 14th UTC day after the payment's day, of a store purchase,
+      of a free code,
       with RDCryptoAddress for a card payment, with RDOriginalPayment for a crypto payment, with RDCryptoAddress
       in Monero for a Bitcoin payment and in Bitcoin for a Monero one; a repeated opening answered with the status;
       a batch answered bad_request, its credits refused and shown with Contact support: with a credit
@@ -2206,9 +2265,15 @@ R17   a return of a card-paid code purchase within 14 days of its payment's sett
       a return whose first batch was accepted before the deadline and whose next batches were not sent
       ends recorded with the first batch, the others held again;
       returnable is 0 from one hour before the deadline, and after any return of the purchase, refused or lapsed
-      included; CreditSignatures names the code's payment and its day
+      included; CreditSignatures names the code's payment and its day;
+      the app stopped after writing a batch's number and before the agent sent it: after the restart, that batch
+      is sent and accepted within a day after the deadline, and credits without a number an hour before
+      the deadline are held again
 R18   a return without a purchase is answered bad_request while returns are closed, and recorded with
-      RDCryptoAddress while they are open, with the held and bound credits (Q32); STCCreditsStatus answers
+      RDCryptoAddress while they are open, with the held and bound credits (Q32); its opening answers acceptUntil
+      = open_returns_until, and the one-hour stop, the lapsed end and the day of grace apply to it (shifted clock);
+      while open_returns_until is set, a new redemption spend is answered RRKeyExpired and a repeat from its spends;
+      STCCreditsStatus, sent without a key, answers
       returnsOpenUntil while open_returns_until is set and in the future, and Nothing otherwise; the worker asks it
       once a day while the app holds held or bound credits, and not without them; CreditsState carries it
 R19   the web checkout's payment is disabled until "Deliver my credits at once" is ticked; the expiry date
@@ -2287,11 +2352,13 @@ R23   verifyTeeEvidence and teeReportData are pure functions; Simplex.Chat.Tee i
 1. core: blind signatures, credit types, codes, `credits keygen` (§4.5) and the compiled keys
    of `Simplex.Chat.Credits.Keys` that it prints, with test vectors.
 2. store: the mint: keys, tables with days (R25), issuance, redemption, returns and their support commands,
-   `STCCreditsStatus`, codes, store products and the credit metrics of closed days,
+   `STCCreditsStatus`, codes, the invoice kind `credits` (Q37), store products, the credit metrics of closed days
+   and the logs of credit commands (R25),
    with tests in tests/Bots/StoreService; core: the commands and responses
    of §4.2 in `Simplex.Chat.StoreService` (src/Simplex/Chat/StoreService.hs:65-66, 78, 116), which the mint and,
    in step 3, the app read.
-3. core: wallet, credits worker, payment protocol, returns, `service keygen` and `service certify` (§4.5),
+3. core: wallet, credits worker, payment protocol, the bot core's redemptions by day (Q36), returns,
+   `service keygen` and `service certify` (§4.5),
    service certificates with `teeEvidence`, and API, with fixtures for app tests;
    packages: the redeemer key and `serviceCerts` of the Node.js and Python libraries (§6).
 4. ios, android, desktop: screens, store products, payment items, returns, Return all credits (R18) and reminders,
