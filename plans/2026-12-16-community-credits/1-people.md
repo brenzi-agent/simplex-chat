@@ -14,8 +14,10 @@ People who use SimpleX Chat because it has no user identifiers cannot pay for a 
 - **U4.** A user sees the balance, when credits expire, and what each service charged.
 - **U5.** A user is reminded before credits expire.
 - **U6.** SimpleX Chat Ltd accepts each credit once and sees its sales and redemptions only in totals.
-- **U7.** A user sends credits to a contact as a gift in their chat;
+- **U7 (Q3).** A user sends credits to a contact as a gift in their chat;
   the contact accepts them and spends them as their own, or declines them.
+
+U7 and the parts marked Q3 are built once Q3 is answered.
 
 Out of scope in v1: services of other operators; settlement on a blockchain;
 credits sent to groups or requested from contacts.
@@ -31,7 +33,7 @@ credits sent to groups or requested from contacts.
 3. **Payment request** in a service's chat: Pay $1, Not now,
    and automatic payment for this service up to a monthly limit.
 4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
-5. **Gift** in a contact's chat: Send credits, $1, $2, $5, $10 or another amount up to the balance,
+5. **Gift (Q3)** in a contact's chat: Send credits, $1, $2, $5, $10 or another amount up to the balance,
    from the newest credits. The giver's chat shows the gift with Withdraw until it is accepted;
    the contact's chat shows it with its expiry date, Accept and Decline.
 
@@ -47,7 +49,7 @@ credits sent to groups or requested from contacts.
   Without credits, Buy credits opens.
 - **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire →
   expired credits leave the balance and are listed in the history.
-- **F5, gift (U7):** in a contact's chat, Send credits → an amount → Send → "You sent $5" →
+- **F5, gift (U7, Q3):** in a contact's chat, Send credits → an amount → Send → "You sent $5" →
   the contact sees "$5 from Alice" with Accept and Decline.
   Accept: the contact's app exchanges the credits at the mint → "Received $5", with their expiry date,
   or the part that the giver spent before → the giver sees "Accepted".
@@ -62,7 +64,7 @@ credits sent to groups or requested from contacts.
 | R2 | A credit sold in month m is accepted until the end of month m + 12. | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
-| R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange. | U6, U7 |
+| R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
 | R6 | The app pays only services whose address is signed by a SimpleX key that the app holds. | U2 |
 | R7 | Every payment is approved by the user, or falls within that service's monthly limit. | U3 |
 | R8 | Requests to the mint are one-off service requests through SMP servers. | U1, U2 |
@@ -70,9 +72,9 @@ credits sent to groups or requested from contacts.
 | R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
 | R11 | The history of purchases, payments and gifts is kept on the device only. | U4, U7 |
 | R12 | The mint reports sales, redemptions and exchanges as totals per signing key. | U6 |
-| R13 | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their month. | U7 |
-| R14 | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
-| R15 | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
+| R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their month. | U7 |
+| R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
+| R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts of every profile, hidden profiles included, and is filtered by profile. | U4 |
 
 What each party learns:
@@ -82,8 +84,8 @@ What each party learns:
 | SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their month | Where and when those credits are spent |
 | SimpleX Chat Ltd, as redeemer | A credit, its month and the time it is redeemed or exchanged; the service it paid | Which payment it came from; who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
-| The recipient of a gift | The amount and the month of the gifted credits | The giver's balance and purchases |
-| The giver of a gift | Whether the gift was accepted or declined | The recipient's balance and how the credits are spent |
+| The recipient of a gift (Q3) | The amount and the month of the gifted credits | The giver's balance and purchases |
+| The giver of a gift (Q3) | Whether the gift was accepted or declined | The recipient's balance and how the credits are spent |
 | Other contacts and groups | Nothing about credits | Whether the user holds any |
 
 ## Threat model
@@ -93,7 +95,7 @@ What each party learns:
 | SimpleX Chat Ltd, as seller and mint | A spent credit linked to its purchase (R4); a credit seen before it is spent; who gives credits to whom (R13); a payment without the user's approval (R7) | A spent credit names its key month (Q14); timing, while sales are few; credits refused, though not those of a chosen user (D1) |
 | The AI chatbot | A payment beyond $1 a request without approval or the monthly limit (R7) | Its contacts' payments and their key months; with the sales records, the narrowing of the row above |
 | An impostor service | A payment to a contact whose certificate does not name the short link the user connected through (D13, D17) | A stolen authority key, until an app release replaces it |
-| A contact | The recipient's spending followed after the exchange (R13); a payment request (D13) | Credits spent by the giver before Accept, or exchanged by the recipient after Decline (R15); the amount and key months of a gift |
+| A contact, as giver or recipient (Q3) | The recipient's spending followed after the exchange (R13); a payment request (D13) | Credits spent by the giver before Accept, or exchanged by the recipient after Decline (R15); the amount and key months of a gift |
 | A buyer in bad faith | A second spend (R5); a second purchase from one store transaction or code; an expiry extended by an exchange | A store refund after spending, at most $50 a purchase (D6, D7) |
 | SMP servers and network observers | Payments, gifts and requests to the mint read or attributed (R8) | The traffic of any SimpleX message |
 | App stores and payment processors | How the credits are spent | That an account bought credits |
@@ -114,10 +116,10 @@ flowchart TB
   A -- "chat: credit for a payment request" --> B
   B["SimpleX service<br/>AI chatbot"] -- "service request:<br/>redeem credit" --> M
   M -- "redeemed or refused" --> B
-  A -- "chat: gift of credits" --> C
-  C["Contact's app<br/>wallet in chat core"] -- "service request on Accept:<br/>gifted credits + blinded credits" --> M
+  A -- "chat: gift of credits (Q3)" --> C
+  C["Contact's app<br/>wallet in chat core"] -- "service request on Accept (Q3):<br/>gifted credits + blinded credits" --> M
   M -- "blind signatures" --> C
-  C -- "chat: accepted or declined" --> A
+  C -- "chat: accepted or declined (Q3)" --> A
 ```
 
 ```mermaid
@@ -140,6 +142,8 @@ sequenceDiagram
   Mint-->>Bot: redeemed
   Bot-->>App: paid, with the balance at this service
 ```
+
+A gift (Q3):
 
 ```mermaid
 sequenceDiagram
@@ -167,7 +171,7 @@ sequenceDiagram
   end
 ```
 
-A credit's states:
+A credit's states; Gifted, Given, Exchanged, Offered and Declined belong to gifts (Q3):
 
 ```mermaid
 stateDiagram-v2
@@ -247,7 +251,7 @@ data RedeemResult
   | BadSignature
 ```
 
-A gift in the chat, its further parts when it exceeds one message, its status,
+Gifts (Q3): a gift in the chat, its further parts when it exceeds one message, its status,
 and its exchange at the mint by the recipient's app on Accept, or by the giver's app after a decline or withdrawal:
 
 ```haskell
