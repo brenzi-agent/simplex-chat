@@ -1,7 +1,7 @@
 # Questions
 
-Open: Q3, Q17, Q20, Q21, Q22 and Q23. Each answered question is a decision in [2-decisions.md](2-decisions.md).
-Q17, Q20 and Q21 were found in the reviews of the plan, Q22 and Q23 in the design of the TEE header (D22);
+Open: Q3, Q17, Q20 to Q26. Each answered question is a decision in [2-decisions.md](2-decisions.md).
+Q17, Q20, Q21 and Q24 to Q26 were found in the reviews of the plan, Q22 and Q23 in the design of the TEE header (D22);
 the plan follows their recommendations until they are answered.
 
 ## Q3. May users send credits to each other?
@@ -11,6 +11,8 @@ Open. Gifts are step 6 of the order of work (3-spec.md §8), so steps 1 to 5 do 
 - **A. No.** Credits leave a wallet only as payments to services; step 6 is dropped.
 - **B. Yes, as gifts in a chat.** Step 6 is built as D18 to D20 decide:
   a gift takes the newest credits, holds up to the whole balance, and is accepted or declined by the recipient.
+
+The recommendation follows the research that the owner commissioned for this question.
 
 ## Q17. The times the mint keeps
 
@@ -51,9 +53,9 @@ The TEE header shows whether the service's bot runs a verified release, bound to
 
 - **A. Payments follow the certificate only.** The header and the payment request show the TEE state;
   automatic payments continue.
-- **B. Automatic payments pause.** For a contact that has sent TEE evidence before,
-  automatic payments wait while its header is not verified; a payment the user approves remains possible,
-  and the request shows the TEE state.
+- **B. Automatic payments pause.** For a contact with a TEE header, automatic payments wait while it is checking,
+  for up to a day, and are left to the user's Pay while it is not verified; a payment the user approves
+  remains possible, and the request shows the TEE state.
 - **C. Every payment waits.** A contact that has sent TEE evidence before is payable only while its header is verified.
 
 Recommendation: B.
@@ -63,5 +65,39 @@ Recommendation: B.
 - **A. "TEE verified".** The header shows "✓ TEE verified"; the detail sheet names the release.
 - **B. Plain words.** The header shows "✓ Private: verified"; the detail sheet names the TEE and the release.
 - **C. An icon only.** The header shows a shield; its words are in the detail sheet.
+
+Recommendation: A.
+
+## Q24. A service that sends no TEE evidence
+
+The header is shown for a contact that has sent TEE evidence (R21, 3-spec.md §2.8).
+
+- **A. "TEE not verified" without evidence.** A service's certificate states whether the service sends TEE evidence
+  (`teeEvidence`, 3-spec.md §1.3); such a service shows "Checking…" and then "TEE not verified" until it sends some,
+  and Q22 applies to it.
+- **B. No header without evidence.** A service that sends none shows no header, and its payments follow its certificate.
+
+Recommendation: A.
+
+## Q25. The quarter of a code's credits and the start of its 14 days
+
+A code from the web page is paid in one quarter and may be redeemed in a later one (D7, R2, R17, R19).
+
+- **A. The payment anchors both.** A code's credits take the quarter in which its payment settled,
+  the code is redeemed by the end of the next quarter, and the 14 days of a return count from the settlement.
+- **B. The redemption anchors both.** A code's credits take the quarter of their redemption,
+  and the 14 days count from it; D7, R2 and R19 then state the redemption.
+- **C. A short code.** The code expires 24 hours after the end of its payment's quarter.
+
+Recommendation: A.
+
+## Q26. The hosts of a service's TEE
+
+The app accepts reports signed by a VCEK, the key of one AMD chip (3-spec.md §1.6).
+
+- **A. Hosts whose reports a VCEK signs.** Bare-metal hosts with SEV-SNP guests;
+  a report signed by a VLEK fails with `TFSigningKey`.
+- **B. Also hosts whose reports a VLEK signs.** Step 7 adds AMD's VLEK certificate chain and its rules,
+  so that hosts that sign with a VLEK, such as AWS EC2, are accepted.
 
 Recommendation: A.
