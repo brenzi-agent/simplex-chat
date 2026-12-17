@@ -1,8 +1,9 @@
 # Questions
 
-Open: Q3, Q17, Q20 to Q26 and Q28 to Q35. Each answered question is a decision in [2-decisions.md](2-decisions.md).
-Q17, Q20, Q21, Q24 to Q26 and Q28 to Q35 were found in the reviews of the plan,
+Open: Q3, Q17, Q20 to Q26 and Q28 to Q38. Each answered question is a decision in [2-decisions.md](2-decisions.md).
+Q17, Q20, Q21, Q24 to Q26 and Q28 to Q38 were found in the reviews of the plan,
 Q22 and Q23 in the design of the TEE header (D22); the plan follows their recommendations until they are answered.
+Q35, Q36 and Q38 concern the times of credits; R25 and the parts of part 3 marked with them follow their answers.
 
 ## Q3. May users send credits to each other?
 
@@ -202,3 +203,36 @@ A service receives each payment in its chat, and redeems its credits at the mint
   and part 1 states no rule about times.
 
 Recommendation: B. It includes Q17 A.
+
+## Q36. The times that a SimpleX service keeps
+
+A service receives each payment in its chat (3-spec.md §2.6). The chat core keeps received messages 30 days
+with their times, and the bot core keeps a redemption for each payment.
+
+- **A. Days only, as at the mint.** The bot core keeps its redemptions by UTC day, with the credits' message hashes
+  and the mint's answer once done, and deletes each payment message once its redemption is written (R25).
+- **B. The mint only.** R25 binds the mint; the service keeps its payments with their times,
+  and part 1 states so.
+
+Recommendation: A.
+
+## Q37. The payment accounts of credit invoices
+
+The store service takes payments for badges and for names on separate accounts (3-spec.md §5.1).
+
+- **A. The badges' accounts.** A new invoice kind `credits` uses the `[btcpay]` and `[stripe]` accounts of badges.
+- **B. The names' accounts.** Credit invoices use the `[names]` accounts.
+- **C. Their own accounts.** A new `[credits]` section names the accounts of credit invoices.
+
+Recommendation: A.
+
+## Q38. What R25 covers
+
+R25 keeps the mint's credit records, logs and metrics by UTC day (Q35).
+
+- **A. Values, logs and metrics.** No stored value, log line or metric of credits holds a time finer than a day;
+  SQLite stores spends in key order.
+- **B. Also the order of rows.** The credit tables are kept in a separate PostgreSQL database cluster,
+  so that their rows hold no order of writing.
+
+Recommendation: A.
