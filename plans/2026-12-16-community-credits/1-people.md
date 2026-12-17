@@ -61,7 +61,7 @@ credits sent to groups or requested from contacts.
 | Id | Rule | Stories |
 |---|---|---|
 | R1 | A credit is worth $1. One denomination exists. | U1, U2 |
-| R2 | A credit sold in month m is accepted until the end of month m + 12. | U1, U5 |
+| R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
 | R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
@@ -72,7 +72,7 @@ credits sent to groups or requested from contacts.
 | R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
 | R11 | The history of purchases, payments and gifts is kept on the device only. | U4, U7 |
 | R12 | The mint reports sales, redemptions and exchanges as totals per signing key. | U6 |
-| R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their month. | U7 |
+| R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their quarter. | U7 |
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts of every profile, hidden profiles included, and is filtered by profile. | U4 |
@@ -81,10 +81,10 @@ What each party learns:
 
 | Party | Learns | Cannot learn |
 |---|---|---|
-| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their month | Where and when those credits are spent |
-| SimpleX Chat Ltd, as redeemer | A credit, its month and the time it is redeemed or exchanged; the service it paid | Which payment it came from; who gave or received it; the app's network address |
+| SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed and their quarter | Where and when those credits are spent |
+| SimpleX Chat Ltd, as redeemer | A credit, its quarter and the time it is redeemed or exchanged; the service it paid | Which payment it came from; who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
-| The recipient of a gift (Q3) | The amount and the month of the gifted credits | The giver's balance and purchases |
+| The recipient of a gift (Q3) | The amount and the quarter of the gifted credits | The giver's balance and purchases |
 | The giver of a gift (Q3) | Whether the gift was accepted or declined | The recipient's balance and how the credits are spent |
 | Other contacts and groups | Nothing about credits | Whether the user holds any |
 
@@ -92,10 +92,10 @@ What each party learns:
 
 | Party | Prevented | Remains |
 |---|---|---|
-| SimpleX Chat Ltd, as seller and mint | A spent credit linked to its purchase (R4); a credit seen before it is spent; who gives credits to whom (R13); a payment without the user's approval (R7) | A spent credit names its key month (Q14); timing, while sales are few; credits refused, though not those of a chosen user (D1) |
-| The AI chatbot | A payment beyond $1 a request without approval or the monthly limit (R7) | Its contacts' payments and their key months; with the sales records, the narrowing of the row above |
+| SimpleX Chat Ltd, as seller and mint | A spent credit linked to its purchase (R4); a credit seen before it is spent; who gives credits to whom (R13); a payment without the user's approval (R7) | A spent credit names its key quarter (D21); timing, while sales are few; credits refused, though not those of a chosen user (D1) |
+| The AI chatbot | A payment beyond $1 a request without approval or the monthly limit (R7) | Its contacts' payments and their key quarters; with the sales records, the narrowing of the row above |
 | An impostor service | A payment to a contact whose certificate does not name the short link the user connected through (D13, D17) | A stolen authority key, until an app release replaces it |
-| A contact, as giver or recipient (Q3) | The recipient's spending followed after the exchange (R13); a payment request (D13) | Credits spent by the giver before Accept, or exchanged by the recipient after Decline (R15); the amount and key months of a gift |
+| A contact, as giver or recipient (Q3) | The recipient's spending followed after the exchange (R13); a payment request (D13) | Credits spent by the giver before Accept, or exchanged by the recipient after Decline (R15); the amount and key quarters of a gift |
 | A buyer in bad faith | A second spend (R5); a second purchase from one store transaction or code; an expiry extended by an exchange | A store refund after spending, at most $50 a purchase (D6, D7) |
 | SMP servers and network observers | Payments, gifts and requests to the mint read or attributed (R8) | The traffic of any SimpleX message |
 | App stores and payment processors | How the credits are spent | That an account bought credits |
@@ -112,7 +112,7 @@ flowchart TB
   W["badges.simplex.chat<br/>card · BTC · XMR"] -- code --> A
   S["App Store · Google Play"] -- receipt --> A
   A["SimpleX app<br/>wallet in chat core"] -- "service request:<br/>blinded credits + payment" --> M
-  M["Mint: simplex-store-service<br/>SimpleX Chat Ltd · monthly signing keys"] -- "blind signatures" --> A
+  M["Mint: simplex-store-service<br/>SimpleX Chat Ltd · quarterly signing keys"] -- "blind signatures" --> A
   A -- "chat: credit for a payment request" --> B
   B["SimpleX service<br/>AI chatbot"] -- "service request:<br/>redeem credit" --> M
   M -- "redeemed or refused" --> B
@@ -131,13 +131,13 @@ sequenceDiagram
   App->>Store: pay for a pack of N
   Store-->>App: receipt, or code from the web page
   App->>Mint: receipt or code, and N blinded credits
-  Mint->>Mint: verify the payment once, sign with this month's key
+  Mint->>Mint: verify the payment once, sign with this quarter's key
   Mint-->>App: N blind signatures
   App->>App: unblind, verify, store in the wallet
   Bot->>App: payment request, $1
   App->>App: approval, or automatic within the limit
   App->>Bot: one credit
-  Bot->>Bot: verify the signature with the month's public key
+  Bot->>Bot: verify the signature with the quarter's public key
   Bot->>Mint: redeem the credit
   Mint-->>Bot: redeemed
   Bot-->>App: paid, with the balance at this service
@@ -154,7 +154,7 @@ sequenceDiagram
   App->>App: the gift shown with Accept and Decline
   alt Accept
     App->>Mint: gifted credits and blinded credits
-    Mint->>Mint: spend each gifted credit once, sign with the key of its month
+    Mint->>Mint: spend each gifted credit once, sign with the key of its quarter
     Mint-->>App: blind signatures, and the credits spent before
     App->>App: unblind, verify, store in the wallet
     App->>Giver: accepted
@@ -181,7 +181,7 @@ stateDiagram-v2
   Held --> Sent: payment approved
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
-  Held --> Expired: end of month m + 12
+  Held --> Expired: end of quarter q + 4
   Held --> Gifted: gift sent
   Gifted --> Given: accepted
   Gifted --> Exchanged: declined or withdrawn, exchanged by the giver
@@ -195,17 +195,17 @@ stateDiagram-v2
 
 Names are provisional; part 3 states the full declarations.
 
-The mint's signing key of one calendar month, for RFC 9474 blind RSA signatures, and a credit in the app's wallet:
+The mint's signing key of one calendar quarter, for RFC 9474 blind RSA signatures, and a credit in the app's wallet:
 
 ```haskell
 data CreditKey = CreditKey
-  { keyMonth :: YearMonth
+  { keyQuarter :: Quarter
   , publicKey :: RSAPublicKey
   , acceptedUntil :: UTCTime
   }
 
 data Credit = Credit
-  { keyMonth :: YearMonth
+  { keyQuarter :: Quarter
   , message :: ByteString
   , signature :: ByteString
   }
@@ -287,4 +287,4 @@ The app's setting for one service contact:
 newtype AutoPay = AutoPay {monthlyLimit :: Int}
 ```
 
-A credit holds no purchase reference, profile, contact or time beyond its month.
+A credit holds no purchase reference, profile, contact or time beyond its quarter.
