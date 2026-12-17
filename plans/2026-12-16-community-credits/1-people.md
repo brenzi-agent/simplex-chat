@@ -38,7 +38,8 @@ TEE detail sheet](images/1-01-screens.png)
    paid in the app store or on the web page.
 3. **Payment request** in a service's chat: Pay $1, Not now,
    and automatic payment for this service up to a monthly limit;
-   a payment shows "Pending" until the service confirms it (D23).
+   a payment shows "Pending" until the service confirms it (D23), and an automatic payment waiting to be sent
+   shows "Pending" with "Pay now" (Q29).
    In a contact of the service made without its link, the request shows "Connect through … to pay" (D17).
 4. **Reminder** in the chat list, 30 and 7 days before the oldest credits expire.
 5. **Gift (Q3)** in a contact's chat: Send credits, $1, $2, $5, $10 or another amount up to the balance,
@@ -62,7 +63,7 @@ TEE detail sheet](images/1-01-screens.png)
 - **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet →
   "Adding credits…" → the new balance.
 - **F3, pay a service (U2, U3):** the service asks for $1 in the chat →
-  Pay $1, or automatic payment within the limit → "Pending" (D23) →
+  Pay $1, or automatic payment within the limit, "Pending" with "Pay now" until it is sent (Q29) → "Pending" (D23) →
   the service confirms the payment and its balance.
   Without credits, Buy credits opens.
 - **F4, expiry (U4, U5):** a reminder 30 and 7 days before the oldest credits expire →
@@ -74,7 +75,8 @@ TEE detail sheet](images/1-01-screens.png)
   Decline, or Withdraw by the giver before Accept: the giver's app exchanges the credits
   back into the giver's balance → both chats show "Declined" or "Withdrawn".
 - **F6, return (U8):** Community Credits → a web purchase of the last 14 days → Return unused credits ($8) →
-  the card that paid, or an address for Bitcoin or Monero → "Returning…" → "Returned, refund recorded" →
+  the card that paid, or an address in the currency that paid, Bitcoin or Monero (Q28) → "Returning…" →
+  "Returned, refund recorded" →
   "Refunded" once SimpleX Chat Ltd has paid it. A store purchase shows the store's refund page instead.
 - **F7, TEE header (U9):** the service's chat opens → "✓ TEE verified" → a tap → the detail sheet.
   After the connection's security code changes, the release statement's validity ends, or "Check again":
@@ -87,9 +89,9 @@ TEE detail sheet](images/1-01-screens.png)
 | Id | Rule | Stories |
 |---|---|---|
 | R1 | A credit is worth $1. One denomination exists. | U1, U2 |
-| R2 | A credit sold in calendar quarter q, the quarter in which its payment settled, is accepted until the end of quarter q + 4; a code from the web page is redeemed by the end of quarter q + 1 (Q25). | U1, U5 |
+| R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. For a code from the web page, q is the quarter in which its payment settled, and the code is redeemed by the end of quarter q + 1 (Q25); for a store purchase, q is the quarter in which the app hands its receipt to the mint. | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
-| R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
+| R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. The app accepts the key quarter of a purchase only around the time of the purchase: for a store purchase, the quarters of the day before, the day and the day after; for a code, the current or the previous quarter, that of its payment. | U1, U6 |
 | R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
 | R6 | The app pays only services whose address is signed by a SimpleX key that the app holds, in a contact made through that address (D17); a service's address is a contact address (Q20). | U2 |
 | R7 | Every payment is approved by the user, or falls within that service's monthly limit, which counts its paid and pending payments of every kind (Q21). | U3 |
@@ -102,11 +104,11 @@ TEE detail sheet](images/1-01-screens.png)
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, and is filtered by profile. | U4 |
-| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives; a store purchase is refunded by its store. | U8 |
+| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives in the same currency (Q28); a store purchase is refunded by its store. | U8 |
 | R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the held credits are returned and refunded to an address the user gives. | U8 |
 | R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt with the date to redeem the code by; Buy credits in the apps shows the expiry date. | U1, U5 |
 | R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release and the provider releases that the bot accepted (D24). | U9 |
-| R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…", then "TEE not verified", until it sends some (Q24). | U9 |
+| R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (Q24). | U9 |
 | R22 | While the header is checking, automatic payments to the contact wait, for up to a day; while it is not verified, they wait for the user's Pay; a payment the user approves remains possible (Q22). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
 
@@ -127,7 +129,7 @@ What each party learns:
 
 | Party | Cannot |
 |---|---|
-| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase (R4); see a credit before it is spent (R4); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) |
+| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase (R4); place a purchase in a key quarter other than those of its time (R4); see a credit before it is spent (R4); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) |
 | The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7) |
 | A contact presenting another service's profile | Receive a payment: the app pays only a contact whose certificate names the short link the user connected through (D13, D17) |
 | A contact, as giver or recipient (Q3) | Follow the recipient's spending after the exchange (R13); request a payment (D13) |
@@ -250,10 +252,10 @@ unless its certificate states that it sends evidence (Q24):
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Checking: the certificate states TEE evidence
+  [*] --> Checking: connected, the certificate states TEE evidence
   [*] --> Verified: evidence verifies
   [*] --> NotVerified: evidence fails
-  Verified --> Checking: new security code, or the release statement ends
+  Verified --> Checking: new security code, the release statement ends, or Check again
   Verified --> NotVerified: new evidence fails
   NotVerified --> Checking: Check again, evidence requested with a new challenge
   NotVerified --> Verified: new evidence verifies
