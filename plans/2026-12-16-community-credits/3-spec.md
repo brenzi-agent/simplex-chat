@@ -4,6 +4,9 @@ Written after the approval of part 1, within decisions D1 to D20.
 References are to simplex-chat master `abe69fd8d` and simplexmq `ab2e289de`, the tag in cabal.project:33.
 Open matters are in [questions.md](questions.md).
 
+Gifts (D18 to D20) wait for Q3. They are step 6 of the order of work (§8): the parts marked *step 6* belong to it,
+and steps 1 to 5 are built and tested without them.
+
 ## 1. Types
 
 ### 1.1 Blind signatures
@@ -121,6 +124,19 @@ MCPayRequest {text :: Text, amount :: Int}
 
 XPay :: {msgId :: SharedMsgId, credits :: NonEmpty Credit} -> ChatMsgEvent 'Json
 XPayResult :: {msgId :: SharedMsgId, results :: NonEmpty RedeemResult} -> ChatMsgEvent 'Json
+```
+
+- `MCPayRequest` is a new alternative of `MsgContent` (Protocol.hs:813), tag `payRequest`;
+  `amount` is in dollars, 1 in v1.
+- `XPay` and `XPayResult` are new events of `ChatMsgEvent` (Protocol.hs:484), `x.pay` and `x.pay.result`.
+- The request is message content, so it is a chat item, and a client without the tag shows its text
+  as `MCUnknown` (Protocol.hs:822).
+- The payment is an event, not content: content can be forwarded and quoted, and a credit is spent once.
+- `msgId` of both events is the shared message ID of the request item.
+
+Step 6, gifts:
+
+```haskell
 XGift :: {amount :: Int, credits :: NonEmpty Credit} -> ChatMsgEvent 'Json
 XGiftPart :: {giftId :: SharedMsgId, credits :: NonEmpty Credit} -> ChatMsgEvent 'Json
 XGiftStatus :: {giftId :: SharedMsgId, status :: GiftStatus} -> ChatMsgEvent 'Json
@@ -141,13 +157,6 @@ CISndGift :: CIGiftStatus -> Int -> CIContent 'MDSnd
 CIRcvGift :: CIGiftStatus -> Int -> Maybe Int -> CIContent 'MDRcv
 ```
 
-- `MCPayRequest` is a new alternative of `MsgContent` (Protocol.hs:813), tag `payRequest`;
-  `amount` is in dollars, 1 in v1.
-- `XPay` and `XPayResult` are new events of `ChatMsgEvent` (Protocol.hs:484), `x.pay` and `x.pay.result`.
-- The request is message content, so it is a chat item, and a client without the tag shows its text
-  as `MCUnknown` (Protocol.hs:822).
-- The payment is an event, not content: content can be forwarded and quoted, and a credit is spent once.
-- `msgId` of both events is the shared message ID of the request item.
 - `XGift`, `XGiftPart` and `XGiftStatus` are new events, `x.gift`, `x.gift.part` and `x.gift.status`.
 - `x.gift` is sent with a `CISndGift` item and saved by the recipient as a `CIRcvGift` item,
   as `XCallInv` is sent with `CISndCall` (Commands.hs:1597-1598) and saved as `CIRcvCall` (Subscriber.hs:612, 3167).
@@ -190,12 +199,13 @@ declined   credits.status = 'declined'      —
 refused    credits.status = 'refused'       —
 ```
 
+- The states `gifted`, `offered`, `given`, `exchanged` and `declined` are added in step 6.
 - An offered credit is a credit of a received gift.
 - An exchange answers `RRRedeemed` for a credit it spends: the credit becomes `exchanged`,
   and a new held credit of the same key month is added.
   `RRAlreadySpent` makes a gifted credit `given` and an offered credit `refused`.
 
-### 2.2 A gift item
+### 2.2 A gift item, step 6
 
 ```
 state      CIGiftStatus     next
@@ -226,7 +236,7 @@ refused   code_invalid, code_used, receipt_invalid …  —
 
 - On completion, the app finishes the App Store transaction or consumes the Play purchase.
 - On refusal, the app finishes the store transaction as for badges (BadgeStore.swift:565-568).
-- An exchange is a purchase funded by at most 12 credits of one gift and one key month (§3.3),
+- Step 6: an exchange is a purchase funded by at most 12 credits of one gift and one key month (§3.3),
   offered credits for the recipient and gifted credits for the giver, complete after one request;
   `total` is the number of its credits answered `RRRedeemed`.
 
@@ -240,8 +250,8 @@ complete  issued = credits                        —
 ```
 
 - A repeated batch is answered from the stored signatures, also for a complete purchase.
-- An exchange is a purchase, complete at its first request; its credits are the gifted credits that it spends,
-  and they are signed with the key of their month.
+- Step 6: an exchange is a purchase without `payment_id` and `credit_code_id`, complete at its first request;
+  its credits are the gifted credits that it spends, and they are signed with the key of their month.
 - A spend is a row of `credit_spends`; a second spend of one message is refused by its primary key.
 
 ## 3. Flows
@@ -286,7 +296,7 @@ sequenceDiagram
 The core of a bot whose config holds a redeemer key processes `x.pay` itself (§4.4),
 so the bot's code sends the request and receives `CEvtCreditsPaid`.
 
-### 3.3 Gifting
+### 3.3 Gifting, step 6
 
 ```mermaid
 sequenceDiagram
@@ -331,9 +341,11 @@ sequenceDiagram
 - `currentChatVersion` 23 → 24 (Protocol.hs:99), `creditPaymentsVersion = VersionChat 24`.
 - A service sends `MCPayRequest` only to a contact whose version range includes 24.
 - The app sends `x.pay` only in reply to a request item of a verified service.
-- The app sends `x.gift` only to a contact whose version range includes 24.
-- docs/protocol/simplex-chat.md and simplex-chat.schema.json list the six new names:
-  `payRequest`, `x.pay`, `x.pay.result`, `x.gift`, `x.gift.part` and `x.gift.status`.
+- docs/protocol/simplex-chat.md and simplex-chat.schema.json list the three new names:
+  `payRequest`, `x.pay` and `x.pay.result`.
+- Step 6: `currentChatVersion` 24 → 25, `creditGiftsVersion = VersionChat 25`; the app sends `x.gift`
+  only to a contact whose version range includes 25, and the documents list `x.gift`, `x.gift.part` and `x.gift.status`.
+  When step 6 is merged before a release that holds version 24, it uses version 24 instead.
 
 ### 4.2 Store service protocol
 
@@ -347,10 +359,6 @@ STCIssueCredits
     blinded :: NonEmpty BlindedMessage
   }
 STCRedeemCredits {credits :: NonEmpty Credit}
-STCExchangeCredits
-  { credits :: NonEmpty Credit,
-    blinded :: NonEmpty BlindedMessage
-  }
 
 STPCreditSignatures
   { keyMonth :: Month,
@@ -359,6 +367,27 @@ STPCreditSignatures
     signatures :: NonEmpty BlindSignature
   }
 STPCreditsRedeemed {results :: NonEmpty RedeemResult}
+```
+
+- `funding` is required while the purchase key is unknown to the mint, and ignored after.
+- A request with `funding` holds at most 12 blinded messages, a request without it at most 16,
+  and a redemption at most 16 credits (§4.3).
+- The envelope's `purchaseKey` is the request's signing key, which the agent verifies
+  (simplexmq plans/2026-07-24-signed-service-requests.md):
+  a purchase key for `STCIssueCredits`, a redeemer key for `STCRedeemCredits`.
+  The dispatch already refuses a `purchaseKey` other than the verified key (Service.hs:707-709).
+- `STCRedeemCredits` is answered only for a key listed in `[credits] redeemer_keys`; other keys get `bad_request` (R5).
+- Errors reuse `StoreServiceErrorCode`: `product_unavailable` for a store product without a pack,
+  and `code_invalid`, `code_used` and `code_expired` for credit codes as for badge codes.
+
+Step 6: `currentStoreServiceVersion` 2 → 3, or 2 when step 6 is merged before the mint of step 2 is deployed:
+
+```haskell
+STCExchangeCredits
+  { credits :: NonEmpty Credit,
+    blinded :: NonEmpty BlindedMessage
+  }
+
 STPCreditsExchanged
   { keyMonth :: Month,
     results :: NonEmpty RedeemResult,
@@ -366,14 +395,6 @@ STPCreditsExchanged
   }
 ```
 
-- `funding` is required while the purchase key is unknown to the mint, and ignored after.
-- A request with `funding` holds at most 12 blinded messages, a request without it at most 16,
-  a redemption at most 16 credits, and an exchange at most 12 credits (§4.3).
-- The envelope's `purchaseKey` is the request's signing key, which the agent verifies
-  (simplexmq plans/2026-07-24-signed-service-requests.md):
-  a purchase key for `STCIssueCredits`, a redeemer key for `STCRedeemCredits`.
-  The dispatch already refuses a `purchaseKey` other than the verified key (Service.hs:707-709).
-- `STCRedeemCredits` is answered only for a key listed in `[credits] redeemer_keys`; other keys get `bad_request` (R5).
 - `STCExchangeCredits` takes at most 12 credits of one key month and as many blinded messages,
   signed by a new purchase key; other requests get `bad_request`.
   The mint answers the recipient's and the giver's exchanges alike.
@@ -381,8 +402,6 @@ STPCreditsExchanged
   and `signatures` lists them in order.
 - A repeated `STCExchangeCredits` with a known purchase key is answered from the stored rows:
   a credit spent by that key is answered `RRRedeemed`.
-- Errors reuse `StoreServiceErrorCode`: `product_unavailable` for a store product without a pack,
-  and `code_invalid`, `code_used` and `code_expired` for credit codes as for badge codes.
 
 ### 4.3 Batch size
 
@@ -397,13 +416,14 @@ request with funding, 12 blinded   4,164, beside an App Store JWS of up to about
 request without funding, 16        5,552
 reply of 16 signatures             5,552, within 13,618 (Agent/Protocol.hs:352-356)
 redemption of 16 credits           7,024
-exchange of 12 credits             9,432: 12 credits and 12 blinded messages
-x.gift or x.gift.part of 25        10,975, within 13,380 (Protocol.hs:1011-1012, Internal.hs:2640)
+exchange of 12 credits             9,432: 12 credits and 12 blinded messages; step 6
+x.gift or x.gift.part of 25        10,975, within 13,380 (Protocol.hs:1011-1012, Internal.hs:2640); step 6
 ```
 
 - A $50 pack takes four requests: 12, 16, 16 and 6 blinded messages.
-- A gift of $50 takes two messages, and its exchange at least five requests, one per key month and 12 credits.
-- Chat messages are sent compressed only beyond the limit (`compressToLimit`, Internal.hs:2557-2561),
+- Step 6: a gift of $50 takes two messages, and its exchange at least five requests,
+  one per key month and 12 credits.
+  Chat messages are sent compressed only beyond the limit (`compressToLimit`, Internal.hs:2557-2561),
   so a part of 25 credits fits without compression.
 
 ### 4.4 Chat API
@@ -416,10 +436,15 @@ APIRedeemCreditCode {userId, code}                           → CRCredits
 APIPurchaseCredits {userId, payment :: ServicePayment}       → CRCredits
 APIPayRequest {userId, contactId, requestItemId}             → CRCreditsPaid
 APISetContactAutoPay {contactId, monthlyLimit :: Maybe Int}  → CRContactAutoPaySet
-APISendGift {contactId, amount :: Int}                       → CRNewChatItems
-APIUpdateGift {contactId, chatItemId, status :: GiftStatus}  → CRChatItemUpdated
 CEvtPayRequested {user, contact, chatItem, autoPaid :: Bool}
 CEvtPayResult {user, contact, requestItemId, results}
+```
+
+Step 6:
+
+```
+APISendGift {contactId, amount :: Int}                       → CRNewChatItems
+APIUpdateGift {contactId, chatItemId, status :: GiftStatus}  → CRChatItemUpdated
 ```
 
 - `APIGetCredits` answers the balance of all profiles (D14);
@@ -427,11 +452,11 @@ CEvtPayResult {user, contact, requestItemId, results}
   Each history entry names its profile.
 - `APIRedeemCreditCode` and `APIPurchaseCredits` send the request from the given profile, which the history names.
 - `APIPurchaseCredits` is the store hand-over of the apps, as `APIPurchaseBadge` is for badges.
-- `APIUpdateGift` takes `GSAccepted` or `GSDeclined` for a `CIRcvGift` item and `GSWithdrawn` for a `CISndGift` item,
-  both in `CIGSOffered`; other combinations get a command error.
-- A received gift reaches the apps as `CEvtNewChatItems`, and its parts, status and exchange as `CEvtChatItemUpdated`
-  (Controller.hs:996, 998); `APISendGift` answers with `CRNewChatItems` and `APIUpdateGift` with `CRChatItemUpdated`
-  (Controller.hs:862-863).
+- Step 6: `APIUpdateGift` takes `GSAccepted` or `GSDeclined` for a `CIRcvGift` item
+  and `GSWithdrawn` for a `CISndGift` item, both in `CIGSOffered`; other combinations get a command error.
+- Step 6: a received gift reaches the apps as `CEvtNewChatItems`,
+  and its parts, status and exchange as `CEvtChatItemUpdated` (Controller.hs:996, 998);
+  `APISendGift` answers with `CRNewChatItems` and `APIUpdateGift` with `CRChatItemUpdated` (Controller.hs:862-863).
 
 Bot core, with a new `ChatConfig` field `creditRedeemerKey :: Maybe C.PrivateKeyEd25519`:
 
@@ -508,7 +533,6 @@ CREATE TABLE @credit_code_invoices(
 CREATE TABLE @credit_purchases(
   credit_purchase_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   purchase_key BYTEA NOT NULL UNIQUE,
-  funding TEXT NOT NULL,
   credits INTEGER NOT NULL,
   key_month TEXT NOT NULL,
   payment_id TEXT UNIQUE REFERENCES @payments,
@@ -534,9 +558,10 @@ CREATE TABLE @credit_spends(
 );
 ```
 
-- `credit_purchases.funding` is `store`, `code` or `exchange`.
-- `credit_spends.spent_by` is the redeemer key of a redemption, or the purchase key of an exchange.
-
+- A purchase is funded by its `payment_id` or its `credit_code_id`.
+- `credit_spends.spent_by` is the redeemer key of a redemption.
+- Step 6 adds no mint table: an exchange is a purchase with neither `payment_id` nor `credit_code_id`,
+  and the `spent_by` of its spends is its purchase key.
 - One store transaction funds one purchase of any product:
   `@payments(provider, provider_ref)` is unique since 20260925_badge_store_receipts (Migrations.hs:162-198),
   and `credit_purchases.payment_id` is unique.
@@ -561,13 +586,11 @@ CREATE TABLE credit_purchases(
   key_month TEXT,
   status TEXT NOT NULL,
   failure TEXT,
-  chat_item_id INTEGER REFERENCES chat_items ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 
 CREATE INDEX idx_credit_purchases_user ON credit_purchases(user_id);
-CREATE INDEX idx_credit_purchases_chat_item ON credit_purchases(chat_item_id);
 
 CREATE TABLE credit_blinds(
   credit_purchase_id INTEGER NOT NULL REFERENCES credit_purchases ON DELETE CASCADE,
@@ -601,8 +624,6 @@ CREATE TABLE credits(
   signature BLOB NOT NULL,
   status TEXT NOT NULL,
   credit_payment_id INTEGER REFERENCES credit_payments ON DELETE SET NULL,
-  chat_item_id INTEGER REFERENCES chat_items ON DELETE SET NULL,
-  funds_purchase_id INTEGER REFERENCES credit_purchases ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -610,12 +631,22 @@ CREATE TABLE credits(
 CREATE INDEX idx_credits_status_month ON credits(status, key_month);
 CREATE INDEX idx_credits_purchase ON credits(credit_purchase_id);
 CREATE INDEX idx_credits_payment ON credits(credit_payment_id);
-CREATE INDEX idx_credits_chat_item ON credits(chat_item_id);
-CREATE INDEX idx_credits_funds_purchase ON credits(funds_purchase_id);
 
 ALTER TABLE contacts ADD COLUMN auto_pay_monthly_limit INTEGER;
 
 ALTER TABLE contact_profiles ADD COLUMN service_cert TEXT;
+```
+
+Step 6: new migration `M<date>_credit_gifts`, registered as above:
+
+```sql
+ALTER TABLE credit_purchases ADD COLUMN chat_item_id INTEGER REFERENCES chat_items ON DELETE SET NULL;
+ALTER TABLE credits ADD COLUMN chat_item_id INTEGER REFERENCES chat_items ON DELETE SET NULL;
+ALTER TABLE credits ADD COLUMN funds_purchase_id INTEGER REFERENCES credit_purchases ON DELETE SET NULL;
+
+CREATE INDEX idx_credit_purchases_chat_item ON credit_purchases(chat_item_id);
+CREATE INDEX idx_credits_chat_item ON credits(chat_item_id);
+CREATE INDEX idx_credits_funds_purchase ON credits(funds_purchase_id);
 ```
 
 - The rows of `credit_blinds` of a purchase are deleted when its credits are finalized,
@@ -623,10 +654,10 @@ ALTER TABLE contact_profiles ADD COLUMN service_cert TEXT;
 - Credits belong to no profile (D14): one wallet serves every profile.
   `credit_purchases.user_id` and `credit_payments.user_id` name the profile of a history entry.
   A deleted profile leaves its credits and purchases, and its payments are deleted with its chats.
-- `credit_purchases.funding` is the JSON of `CreditFunding`, or `exchange` for an exchange,
-  whose gifted or offered credits reference it by `funds_purchase_id`.
-- `chat_item_id` of a credit is its gift's item, the giver's or the recipient's;
-  of an exchange, the gift item that it updates.
+- `credit_purchases.funding` is the JSON of `CreditFunding`.
+- Step 6: `funding` is `exchange` for an exchange, whose gifted or offered credits reference it by `funds_purchase_id`;
+  `chat_item_id` of a credit is its gift's item, the giver's or the recipient's,
+  and of an exchange, the gift item that it updates.
 - The tables are in the chat database, so archive export and import,
   and migration to another device, include them (D9, R9).
 - The PostgreSQL types follow the client schema of M20260915_user_badges:
@@ -647,37 +678,43 @@ ALTER TABLE contact_profiles ADD COLUMN service_cert TEXT;
 - `Simplex.Chat` (Chat.hs:63-74): their defaults in `defaultChatConfig`.
 - `Simplex.Chat.Types` (Types.hs:734, 823): `serviceCert` in `Profile` and `LocalProfile`; `ServiceCertificate`.
 - `Simplex.Chat.Protocol` (Protocol.hs:99, 484, 708, 813): version 24, `MCPayRequest`, `XPay`, `XPayResult`,
-  `XGift`, `XGiftPart`, `XGiftStatus` and `GiftStatus`, their tags and encodings.
-- `Simplex.Chat.Messages.CIContent` (CIContent.hs:142-221, 484, 593, 696-736, 786): `CISndGift`, `CIRcvGift`
-  and `CIGiftStatus`.
+  their tags and encodings.
 - `Simplex.Chat.StoreService` (StoreService.hs:65-66, 78, 116): version 2 and the commands and responses of §4.2.
 - `Simplex.Chat.Library.Commands`: the commands of §4.4;
   the purchase of credits beside the badge requests (Commands.hs:5740-5790: the stash, `requestBadgeStash`,
   `sendServiceRequestBytes`); the certificate check beside `verifyEntityDomain` (Commands.hs:5412-5435).
 - `Simplex.Chat.Library.Subscriber`: `MCPayRequest` from a verified service → `CEvtPayRequested`,
   and automatic payment within the limit (R7); `x.pay` in a redeemer's core → verification, redemption,
-  `x.pay.result` and `CEvtCreditsPaid`; `x.pay.result` → credit states;
-  `x.gift` and `x.gift.part` from a contact → offered credits and the `CIRcvGift` item;
-  `x.gift.status` → the item's status, and for a decline the giver's exchange (§3.3).
-- `Simplex.Chat.Library.Commands`: `APISendGift` and `APIUpdateGift` beside `APISendCallInvitation`
-  (Commands.hs:1582-1598).
+  `x.pay.result` and `CEvtCreditsPaid`; `x.pay.result` → credit states.
 - `Simplex.Chat.Store.Credits`, new, and the migrations of §5.2.
 - `Simplex.Chat.Badges.CLI` (CLI.hs:28-63): the tooling of §4.5.
 
+Step 6:
+
+- `Simplex.Chat.Protocol`: version 25, `XGift`, `XGiftPart`, `XGiftStatus` and `GiftStatus`, their tags and encodings.
+- `Simplex.Chat.Messages.CIContent` (CIContent.hs:142-221, 484, 593, 696-736, 786): `CISndGift`, `CIRcvGift`
+  and `CIGiftStatus`.
+- `Simplex.Chat.StoreService`: version 3, `STCExchangeCredits` and `STPCreditsExchanged`.
+- `Simplex.Chat.Library.Subscriber`: `x.gift` and `x.gift.part` from a contact → offered credits
+  and the `CIRcvGift` item; `x.gift.status` → the item's status, and for a decline the giver's exchange (§3.3).
+- `Simplex.Chat.Library.Commands`: `APISendGift` and `APIUpdateGift` beside `APISendCallInvitation`
+  (Commands.hs:1582-1598); the exchanges of §3.3.
+- `Simplex.Chat.Store.Credits`: the gift states and the migration `M<date>_credit_gifts` of §5.2.
+
 ### Store service
 
-- `StoreService.Service` (Service.hs:704-741):
-  dispatch of `STCIssueCredits`, `STCRedeemCredits` and `STCExchangeCredits`;
+- `StoreService.Service` (Service.hs:704-741): dispatch of `STCIssueCredits` and `STCRedeemCredits`;
   `requestLane` (Service.hs:622) sends a first batch funded by Play to the purchase lane, as for badges.
 - `StoreService.Credits`, new: issuance with the funding check of `purchaseWithReceipt` (Service.hs:820)
-  and the code check of `redeemCode` (Service.hs:763); redemption; exchange; deletion of expired spends.
+  and the code check of `redeemCode` (Service.hs:763); redemption; deletion of expired spends.
 - `StoreService.Config`: a `[credits]` section with `keys_file`, the monthly private keys, and `redeemer_keys`.
   Startup refuses a key file without the current month, or with a key whose public part differs from
   `creditPublicKeys`, as `checkIssuerKey` and `requireIssuerKey` refuse issuer keys (Service.hs:197-218).
 - `StoreService.Catalog` (Catalog.hs:141-161): `StoreCredits` and the product ids of §4.6.
 - `StoreService.Web.Server` and the badges web app: credit packs at checkout, codes with the prefix `SC`.
-- `StoreService.Metrics`: sales, redemptions and exchanges per key month (R12).
+- `StoreService.Metrics`: sales and redemptions per key month (R12).
 - The migrations of §5.1.
+- Step 6: dispatch of `STCExchangeCredits`, the exchange in `StoreService.Credits`, and exchanges in the metrics.
 
 ### Apps
 
@@ -686,9 +723,9 @@ ALTER TABLE contact_profiles ADD COLUMN service_cert TEXT;
   the US link to the web page as `badgeBrowserAllowed` (BadgeStore.swift:39-41).
 - New views of part 1 (Product surface): Community Credits, Buy credits, Redeem code,
   the payment request item with Pay, Not now and automatic payment, the reminder banner,
-  Send credits in a contact's chat, the gift items with Accept, Decline and Withdraw,
   and the history filtered by profile.
 - docs/guide: a guide to Community Credits (CODE.md, "Document and code structure").
+- Step 6: Send credits in a contact's chat, the gift items with Accept, Decline and Withdraw, and their guide.
 
 ## 7. Tests
 
@@ -708,19 +745,21 @@ R8    issuance and redemption in chat scenario tests through service requests,
 R9    export and import of the chat archive keep credits and their states
 R10   reminder dates 30 and 7 days before the oldest credits expire
 R11   x.pay holds credits only, and no request holds the history (encoding tests)
-R12   metrics totals per key month after issuance, redemption and exchange
+R12   metrics totals per key month after issuance and redemption; in step 6, after exchange
+R16   one balance for two profiles, a hidden one among them; the history of all profiles and of one profile;
+      deleting a profile keeps the credits and deletes its payments
+
+step 6
 R13   on Accept, a gift's credits are exchanged for credits of their key month; a credit spent before is answered
       RRAlreadySpent and the others are obtained; a repeated exchange is answered from the stored rows;
       without Accept, the recipient's app makes no request to the mint
 R14   APISendGift takes the newest held credits, up to all of them; a gift of 60 credits is sent as x.gift of 25
       and two x.gift.part, and the recipient's item is offered after the third; a gift to a contact
-      without version 24 is refused
+      without version 25 is refused
 R15   Decline: x.gift.status declined, the giver's exchange, new held credits for the giver, both items declined;
       Withdraw before Accept: the giver's exchange, x.gift.status withdrawn, a later Accept refused;
       Withdraw after the recipient's exchange: the giver's credits given, its item accepted;
       APIUpdateGift with a status of the other side is refused
-R16   one balance for two profiles, a hidden one among them; the history of all profiles and of one profile;
-      deleting a profile keeps the credits and deletes its payments
 ```
 
 - App tests run the app code on the core's recorded responses (CONTRIBUTING.md, "Pull requests and CI", 7).
@@ -729,10 +768,13 @@ R16   one balance for two profiles, a hidden one among them; the history of all 
 ## 8. Order of work
 
 1. core: blind signatures, credit types and codes, with test vectors.
-2. store: the mint: keys, tables, issuance, redemption and exchange, codes, store products and metrics,
+2. store: the mint: keys, tables, issuance, redemption, codes, store products and metrics,
    with tests in tests/Bots/StoreService.
-3. core: wallet, payment and gift protocol, service certificates and API, with fixtures for app tests.
-4. ios, android, desktop: screens, store products, payment and gift items and reminders, with app tests.
+3. core: wallet, payment protocol, service certificates and API, with fixtures for app tests.
+4. ios, android, desktop: screens, store products, payment items and reminders, with app tests.
 5. website: credit packs at checkout.
+6. gifts, after Q3: store: the exchange (protocol 3); core: the gift events (version 25), items, states,
+   migration and API; ios, android, desktop: Send credits and the gift items; with the tests R13 to R15.
 
-Each pull request builds and is tested on its own; 2 and 3 depend on 1, and 4 on 3.
+Each pull request builds and is tested on its own; 2 and 3 depend on 1, 4 on 3, and 6 on 2 to 4.
+Steps 1 to 5 hold no gift code.
