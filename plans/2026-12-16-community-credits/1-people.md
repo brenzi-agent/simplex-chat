@@ -31,7 +31,8 @@ credits sent to groups or requested from contacts.
 TEE detail sheet](images/1-01-screens.png)
 
 1. **Community Credits** in Settings: one balance for all profiles, the date the oldest credits expire,
-   Buy credits, Redeem code, the month's spending per service, automatic payments,
+   Buy credits, Redeem code, the month's spending per service with the credits kept for that service (R24),
+   automatic payments,
    the history of every profile, filtered by profile; on a web purchase of the last 14 days,
    Return unused credits, and on a store purchase of the last 14 days, a link to the store's refund page.
 2. **Buy credits**: packs of $5, $10, $20 and $50, each with the date until which its credits are accepted,
@@ -75,8 +76,8 @@ TEE detail sheet](images/1-01-screens.png)
   Decline, or Withdraw by the giver before Accept: the giver's app exchanges the credits
   back into the giver's balance → both chats show "Declined" or "Withdrawn".
 - **F6, return (U8):** Community Credits → a web purchase of the last 14 days → Return unused credits ($8) →
-  the card that paid, or an address in the currency that paid, Bitcoin or Monero (Q28) → "Returning…" →
-  "Returned, refund recorded" →
+  the card that paid, or an address in the currency that paid, Bitcoin or Monero (Q28) →
+  the mint accepts the return, before any credit is sent (R24) → "Returning…" → "Returned, refund recorded" →
   "Refunded" once SimpleX Chat Ltd has paid it. A store purchase shows the store's refund page instead.
 - **F7, TEE header (U9):** the service's chat opens → "✓ TEE verified" → a tap → the detail sheet.
   After the connection's security code changes, the release statement's validity ends, or "Check again":
@@ -89,7 +90,7 @@ TEE detail sheet](images/1-01-screens.png)
 | Id | Rule | Stories |
 |---|---|---|
 | R1 | A credit is worth $1. One denomination exists. | U1, U2 |
-| R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. For a code from the web page, q is the quarter in which its payment settled, and the code is redeemed by the end of quarter q + 1 (Q25); for a store purchase, q is the quarter in which the app hands its receipt to the mint. | U1, U5 |
+| R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. For a code from the web page, q is the quarter in which its payment settled, and the code is redeemed by the end of quarter q + 1 (Q25); for a store purchase, q is the quarter in which the app hands its receipt to the mint (Q31). | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. The app accepts the key quarter of a purchase only around the time of the purchase: for a store purchase, the quarters of the day before, the day and the day after; for a code, the current or the previous quarter, that of its payment. | U1, U6 |
 | R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
@@ -111,6 +112,7 @@ TEE detail sheet](images/1-01-screens.png)
 | R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (Q24). | U9 |
 | R22 | While the header is checking, automatic payments to the contact wait, for up to a day; while it is not verified, they wait for the user's Pay; a payment the user approves remains possible (Q22). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
+| R24 | A credit that a service did not accept pays only that contact's later requests. A return is opened with the mint before any credit is sent, and credits sent in a return are not spent again (Q30). | U2, U8 |
 
 What each party learns:
 
@@ -193,7 +195,9 @@ sequenceDiagram
   participant App
   participant Mint
   participant Support as SimpleX Chat Ltd support
-  App->>Mint: unspent credits of a web purchase of the last 14 days, signed by its purchase key
+  App->>Mint: return of a web purchase of the last 14 days and its destination, signed by its purchase key
+  Mint-->>App: return opened
+  App->>Mint: the unspent credits, signed by the purchase key
   Mint->>Mint: spend each credit once, record the return and its destination
   Mint-->>App: returned, refund recorded
   Support->>Mint: refund paid to the card or the address, recorded
@@ -271,12 +275,17 @@ stateDiagram-v2
   [*] --> Blinded: made by the app
   Blinded --> Held: signed
   Held --> Sent: payment approved, shown as pending (D23)
-  Held --> Returned: returned within 14 days of a web purchase
+  Held --> Returning: return opened, within 14 days of a web purchase
+  Returning --> Returned: accepted by the mint
+  Returning --> Refused: refused by the mint, Contact support
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
-  Sent --> Held: not requested by the service
+  Sent --> Bound: not accepted by the service, kept for that contact (R24)
+  Bound --> Sent: payment to that contact
+  Sent --> Held: not sent
   Sent --> Unconfirmed: no result by the end of quarter q + 4
   Held --> Expired: end of quarter q + 4
+  Bound --> Expired: end of quarter q + 4
   Held --> Gifted: gift sent
   Gifted --> Given: accepted
   Gifted --> Exchanged: declined or withdrawn, exchanged by the giver
@@ -349,13 +358,13 @@ data RedeemResult
   | NotRequested
 ```
 
-The app's return of unspent credits, signed by the purchase key, and where the refund goes:
+The app's return of unspent credits, opened with where the refund goes, then its credits,
+each request signed by the purchase key:
 
 ```haskell
-data ReturnCredits = ReturnCredits
-  { credits :: NonEmpty Credit
-  , refundTo :: RefundDestination
-  }
+newtype OpenReturn = OpenReturn {refundTo :: RefundDestination}
+
+newtype ReturnCredits = ReturnCredits {credits :: NonEmpty Credit}
 
 data RefundDestination
   = OriginalPayment
