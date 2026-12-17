@@ -108,10 +108,13 @@ serviceAuthorityKeys :: Map Int C.PublicKeyEd25519
   `connLinkToConnect` of `PreparedContact` (Commands.hs:2510), stored at the contact's creation
   (`conn_short_link_to_connect`, Store/Shared.hs:435),
   and that link is bound to the contact's connection:
-  - At the first check of a contact whose profile holds certificates, the core fetches the link's data
-    (`getShortLinkConnReq`, Internal.hs:1756) and compares its connection request with the stored full link
-    (`sameConnReqContact`, Agent/Protocol.hs:1866).
-  - The outcome is stored in `contacts.service_link_checked` (§5.2); a failed fetch is repeated at the next check.
+  - The check fetches the link's data (`getShortLinkConnReq`, Internal.hs:1756) and compares its connection request
+    with the stored full link (`sameConnReqContact`, Agent/Protocol.hs:1866).
+  - It runs in the main app and never in the Subscriber's event path: the credits worker runs it when the contact
+    connects (`CON`, which the Subscriber signals) and at its start, for each contact whose profile holds certificates
+    and whose check has no outcome; `APIPayRequest` runs it before it claims credits for such a contact.
+  - The outcome is stored in `contacts.service_link_checked` (§5.2); a failed fetch leaves it null,
+    and the worker repeats it after its retry interval.
   - A contact whose stored links differ is not paid, whichever caller of `APIPrepareContact` (Commands.hs:2265)
     passed them.
 - A contact without that link, made from a group (Store/Groups.hs:3295, 3388) or through a full link, is not paid (D17):
@@ -160,12 +163,8 @@ data RefundDestination
   = RDOriginalPayment
   | RDCryptoAddress {currency :: CryptoCurrency, address :: Text}
 
-data CryptoCurrency = CCBitcoin | CCMonero
-
-data CodePayment = CPCard | CPCrypto
-
 data CodePaid = CodePaid
-  { payment :: CodePayment,
+  { payment :: ServicePaymentMethod,
     paidAt :: UTCTime
   }
 
@@ -174,14 +173,17 @@ data ReturnStatus
   | RSRefunded
 ```
 
-- `CodePayment` is how a code's invoice was paid: by card through Stripe, or in Bitcoin or Monero through BTCPay,
-  read from the invoice's `provider` (`sx_badge_service_invoices.provider`, store_service_schema.sql:177-179);
+- `CryptoCurrency` (`CCBtc`, `CCXmr`) and `ServicePaymentMethod` (`SPMCard`, `SPMCrypto`) are the types
+  of `Simplex.Chat.PaymentService.Types` (Types.hs:89-116), with their JSON (Types.hs:222-231).
+- `CodePaid.payment` is how a code's invoice was paid: `SPMCard` for an invoice without a crypto currency,
+  and `SPMCrypto` with the invoice's `payment_crypto_currency` otherwise (store_service_schema.sql:187,
+  as `cardInvoice` and `cryptoInvoice` read it, Names/Store.hs:1528-1532);
   `paidAt` is the settlement time of that payment. A code without an invoice, issued free by support, has neither.
-- `RDOriginalPayment` refunds the card payment that funded the purchase, and `RDCryptoAddress` names an address
-  that the user gives, for a purchase paid in Bitcoin or Monero or for a return without a purchase.
+- `RDOriginalPayment` refunds the card payment that funded the purchase. `RDCryptoAddress` names an address
+  that the user gives, in the currency that paid the purchase (Q28), or for a return without a purchase.
   The mint accepts each only for the matching payment (§2.7).
 - The JSON forms: `RefundDestination` by `taggedObjectJSON` with `dropPrefix "RD"`,
-  `CryptoCurrency`, `CodePayment` and `ReturnStatus` by `enumJSON` with `dropPrefix "CC"`, `"CP"` and `"RS"`.
+  and `ReturnStatus` by `enumJSON` with `dropPrefix "RS"`.
 
 ### 1.5 Payments and gifts in the chat
 
@@ -205,8 +207,10 @@ XPayResult :: {msgId :: SharedMsgId, results :: NonEmpty RedeemResult} -> ChatMs
 - An update of a request item (`x.msg.update`) is ignored.
 - `x.pay` holds `amount` credits. The bot core redeems the first `amount` distinct credits of an `x.pay`
   for a request it sent, and answers `RRNotRequested` for the others: credits beyond the amount,
-  a second occurrence of one credit, every credit of an `x.pay` for another `msgId` or of a second `x.pay`
-  for one request, and the cases of §2.6. The app returns credits answered `RRNotRequested` to `held`.
+  a second occurrence of one credit, every credit of an `x.pay` for another `msgId`, every credit of a second `x.pay`
+  for one request with other credits, and the cases of §2.6. The app returns credits answered `RRNotRequested`
+  to `held`.
+- An `x.pay` delivered again, with the credits of the request's redemption, is answered from that redemption (§2.6).
 
 The state of the payments of a chat, read by the apps when a chat opens (§4.4):
 
@@ -233,9 +237,11 @@ data ServicePayability
 
 - `PaymentStatus` and `ServicePayability` are enumerations encoded by `enumJSON` with their prefixes dropped.
 - `PSAwaiting` is an automatic payment that the credits worker has not sent yet (§2.5); it holds no credits.
+  The apps show it as "Pending" with "Pay now", which sends it at once (Q29, §2.5).
 - `SPConnectThroughLink` is a contact made without a short link whose profile holds certificates (D17);
   `SPNotVerified` is any other contact whose certificates fail over its short link, whose stored links differ (§1.3),
   or whose profile lacks certificates.
+  A contact whose links are not checked yet (§1.3) is `SPPayable`; its Pay runs the check first.
 
 Step 6, gifts:
 
@@ -354,7 +360,7 @@ data TeeFailure
   | TFReportData
   | TFNoEvidence
 
-verifySnpReport :: TeeRoots -> UTCTime -> SnpReport -> SignedCertificate -> SignedCertificate -> Either TeeFailure SnpVerified
+verifySnpReport :: TeeRoots -> SnpReport -> SignedCertificate -> SignedCertificate -> Either TeeFailure SnpVerified
 verifyTeeEvidence :: TeeRoots -> UTCTime -> ByteString -> ByteString -> TeeEvidence -> Either TeeFailure VerifiedTee
 teeReportData :: ByteString -> ByteString -> Text -> [ProviderRelease] -> ByteString
 ```
@@ -363,7 +369,7 @@ teeReportData :: ByteString -> ByteString -> Text -> [ProviderRelease] -> ByteSt
   `C.sha512Hash ("SimpleXTeeReport" <> smpEncode (codeAD, challenge, encodeUtf8 releaseId) <> smpEncodeList providers)`,
   64 bytes, the report's REPORT_DATA; `ProviderRelease` is encoded as `(encodeUtf8 provider, digest)`.
 - `challenge` is the 32 random bytes of the app's last `x.tee.request` (§2.8), or empty for evidence that the bot sends
-  when the contact connects or its ratchet is re-synced.
+  when the contact connects.
 - `verifySnpReport` checks AMD's part (the rows of the table below up to the report's signature),
   and `verifyTeeEvidence roots now codeAD challenge evidence` calls it and checks SimpleX's part;
   the real reports and VCEKs of R20 are checked by `verifySnpReport`.
@@ -397,7 +403,7 @@ the ASK's subject is SEV-<product>, a SevProduct in roots     TFProduct
 the ASK verifies by the product's ARK                         TFAskSignature
 the VCEK verifies by the ASK                                  TFVcekSignature
 the VCEK's hwid extension matches CHIP_ID, by product         TFVcekChipId
-the VCEK's SPL extensions = REPORTED_TCB (0x180, u64 LE)      TFVcekTcb
+the VCEK's SPLs of its product = REPORTED_TCB's (0x180)       TFVcekTcb
 ECDSA P-384 SHA-384 over bytes 0x000..0x29F by the VCEK       TFReportSignature
 POLICY (0x08, u64 LE): DEBUG bit 19 = 0, MIGRATE_MA bit 18 = 0 TFPolicy
 VMPL (0x30) = 0                                               TFVmpl
@@ -416,6 +422,10 @@ REPORT_DATA (0x50, 64 bytes) = teeReportData codeAD challenge TFReportData
 - The VCEK's extensions are read from `extRawContent` of crypton-x509's `ExtensionRaw` (Data/X509/Ext.hs:135):
   - 1.3.6.1.4.1.3704.1.3.n, the SPLs: a DER INTEGER each; a TCB version's bytes are bootloader, TEE, 4 reserved,
     SNP and microcode for Milan and Genoa, and FMC (.3.9), bootloader, TEE, SNP, 3 reserved and microcode for Turin;
+  - the SPLs compared with REPORTED_TCB, read as a u64 LE, each present in the VCEK and equal:
+    bootloader (.3.1), TEE (.3.2), SNP (.3.3) and microcode (.3.8) for Milan and Genoa, and also FMC (.3.9)
+    for Turin, the SPLs that `snpguest` compares (src/verify.rs:341-412, 01c1f62a);
+    other SPL extensions are ignored, and the Turin VCEK of R20 holds no .3.4;
   - 1.3.6.1.4.1.3704.1.4, hwid: the chip id's bytes, or a DER OCTET STRING of them when the value is 0x04,
     its length and 8 or 64 bytes, as `check_hwid_bytes` reads it (virtee/snpguest src/verify.rs:291-296, 01c1f62a);
   - the hwid matches when it is 64 bytes equal to CHIP_ID, for Milan and Genoa,
@@ -433,7 +443,7 @@ REPORT_DATA (0x50, 64 bytes) = teeReportData codeAD challenge TFReportData
   of crypton-x509 1.11 (simplex-chat.cabal:390), which the store service's App Store verifier also uses
   (StoreReceipts/Apple.hs:21-22, 46-47).
   The library stanza adds crypton-asn1-encoding and crypton-asn1-types, for `decodeASN1' DER` of the extensions'
-  values; crypton-x509 1.11 depends on both (its .cabal on Hackage, lines 49 and 51),
+  values; crypton-x509 1.11 depends on both (its .cabal on Hackage, lines 48 and 50),
   so the packages that the build compiles stay the same.
 
 ## 2. State machines
@@ -448,7 +458,7 @@ held         credits.status = 'held'          sent, when a payment is approved
                                               gifted, when a gift is sent
                                               expired, computed: now > creditAcceptedUntil keyQuarter − 1 hour
 returning    credits.status = 'returning'     returned, by the mint's RRRedeemed; refused, by another result
-                                              held, by a final code of the return (§2.7)
+                                              held, when its batch of the return is refused (§2.7)
 sent         credits.status = 'sent'          redeemed or refused, by x.pay.result
                                               held, by x.pay.result RRNotRequested
                                               unconfirmed, at creditAcceptedUntil keyQuarter without x.pay.result
@@ -480,7 +490,7 @@ stateDiagram-v2
   held --> returning: return started, claimed atomically
   returning --> returned: RRRedeemed by the mint
   returning --> refused: another result
-  returning --> held: final code of the return
+  returning --> held: its batch of the return refused
 ```
 
 - The balance is the number of `held` credits not expired; `sent` credits are shown as pending,
@@ -526,10 +536,11 @@ stateDiagram-v2
 ```
 state     condition                                         next
 stashed   key quarter, keys, funding and batch 1 stored     issuing, refused, stashed again, waiting
-issuing   signed < total                                    issuing, complete
+issuing   signed < total                                    issuing, complete, refused
 waiting   the mint's quarter has no key in this app         stashed, when an updated app holds the key
 complete  signed = total                                    —
-refused   a final code, or signatures that fail finalize    —
+refused   a refusing code, signatures that fail finalize,  —
+          or a key quarter outside the app's window
 ```
 
 ```mermaid
@@ -537,13 +548,14 @@ stateDiagram-v2
   direction LR
   [*] --> stashed: APIPurchaseCredits or APIRedeemCreditCode
   stashed --> issuing: first batch signed
-  stashed --> stashed: key quarter answer, batch 1 blinded again with the named quarter
-  stashed --> waiting: key quarter answer for a quarter without a key in this app
+  stashed --> stashed: key quarter answer within the window, batch 1 blinded again with it
+  stashed --> stashed: another code, sent again a day later
+  stashed --> waiting: key quarter answer within the window, without its key in this app
   waiting --> stashed: app updated, batch 1 blinded with the named quarter
-  issuing --> issuing: next batch signed
+  issuing --> issuing: next batch signed, or another code, sent again a day later
   issuing --> complete: signed = total
-  stashed --> refused: final code, or a signature failing finalize
-  issuing --> refused: final code, or a signature failing finalize
+  stashed --> refused: refusing code, a quarter outside the window, or a signature failing finalize
+  issuing --> refused: refusing code, signatures of another quarter, or a signature failing finalize
 ```
 
 One credits worker serves the app (§6);
@@ -551,35 +563,46 @@ it runs each `stashed` or `issuing` purchase until it is `complete` or `refused`
 
 ```
 on start, and when signalled:
-  for each purchase in stashed or issuing:
+  for each purchase in stashed or issuing whose retry time has come:
     send the next batch, from the purchase's profile, or from the active profile when the profile was deleted
-    reply signatures       → finalize with the key of the purchase's quarter, store credits, store the next batch;
-                             a signature failing finalize → state refused, failure = bad_signature
-    reply key quarter q'   → if the app holds the key of q': new messages blinded with it, batch 1 stored, state stashed
-                             else: state waiting, failure = key_quarter
-    transient error        → keep the state, retry after the interval, or after retryAfter when given
-    final code             → state refused, failure = the code
+    reply signatures      → keyQuarter other than the purchase's quarter → state refused, failure = key quarter;
+                            finalize with the key of the purchase's quarter, store credits, store the next batch;
+                            a signature failing finalize → state refused, failure = bad_signature
+    reply key quarter q'  → q' outside the window → state refused, failure = key quarter
+                            q' within the window, its key in this app → new messages blinded with it,
+                                                                         batch 1 stored, state stashed
+                            q' within the window, without its key in this app → state waiting
+    transient code        → keep the state, retry after the interval, or after retryAfter when given
+    refusing code         → state refused, failure = the code
+    another code          → keep the state, retry after badgeStalledInterval, a day
   for each waiting purchase whose quarter has a key in this app: state stashed, batch 1 blinded with it
-transient: payment_pending, provider_unavailable, provider_not_configured, rate_limited, internal, an unknown code,
+window:    store receipt: the quarters of now − 24 hours, now and now + 24 hours;
+           code: the current or the previous quarter, equal to the quarter of codePaid.paidAt when the answer names it
+transient: payment_pending, provider_unavailable, provider_not_configured, rate_limited, internal,
            a timeout, a network error
-final:     code_invalid, code_used, code_expired, receipt_invalid, receipt_used, test_purchase, transfer_limited,
-           product_unavailable, payment_not_entitled, unknown_purchase_key, unknown_offer_id, offer_disabled,
-           offer_mismatch, bad_request, unsupported_version
+refusing:  store receipt: receipt_invalid, receipt_used, test_purchase, transfer_limited
+           (storeReceiptRefused, Commands.hs:5667-5674);
+           code: code_invalid, code_used, code_expired (terminalCodeError, Commands.hs:5567-5571)
+another:   product_unavailable, payment_not_entitled, unknown_purchase_key, unknown_offer_id, offer_disabled,
+           offer_mismatch, bad_request, unsupported_version, an unknown code
 ```
 
 - The codes are those of `StoreServiceErrorCode` (Badges/Types.hs:234-255); an unknown code is `STEUnknown`.
+- The classes are those of the badge store's receipts and codes: a refusing code ends the purchase,
+  and another code is sent again a day later (`failed`, Commands.hs:6096-6103; `badgeStalledInterval`,
+  Commands.hs:6290-6291).
+- The quarter that the mint's answer or its signatures name is accepted only within the window (R4).
 - A signature that fails `finalize` with the requested quarter's key refuses the purchase with `bad_signature`:
   a repeated batch is answered from the mint's stored signatures (§2.4), so a retry gets the same signatures.
-  The purchase shows "Contact support" with its reference; its store transaction stays unfinished.
+  A purchase refused with `bad_signature` or for its key quarter shows "Contact support" with its reference,
+  and its store transaction stays unfinished.
 - A waiting purchase shows "Update the app to receive these credits"; its store transaction stays unfinished.
 - A code purchase takes the quarter of the code's payment (§2.4): the mint answers its first batch of another quarter
-  with `STPCreditKeyQuarter` naming the code's quarter, and the app blinds batch 1 again with it.
+  with `STPCreditKeyQuarter` naming the code's quarter and its `codePaid`, and the app blinds batch 1 again with it.
 - On completion, the app finishes the App Store transaction or consumes the Play purchase.
-- On refusal with `receipt_invalid`, `receipt_used`, `test_purchase` or `transfer_limited`,
-  the codes after which the badge store finishes a transaction (`badgeReceiptRefused`, BadgeStore.swift:565-568;
-  finished at 335-342), the app finishes the store transaction;
-  after another final code, such as `product_unavailable`, it stays unfinished
-  and is handed over again at a later start.
+- On refusal with a refusing code of a store receipt, the codes after which the badge store finishes a transaction
+  (`badgeReceiptRefused`, BadgeStore.swift:565-568; finished at 335-342), the app finishes the store transaction;
+  a purchase that waits for another code keeps it unfinished until it completes or is refused.
 - A store transaction is held once: `credit_purchases(store_provider, store_transaction_ref)` is unique (§5.2),
   with the reference of `storeTransactionRef` (Commands.hs:5739-5744), as `badge_store_receipts` is
   (M20261016_badge_store_receipts). `APIPurchaseCredits` for a transaction held before answers that purchase.
@@ -609,7 +632,8 @@ stateDiagram-v2
 - The first `IssueCredits` of a purchase names its `keyQuarter`.
   - Funded by a store receipt, the mint accepts the current quarter, the previous one until 24 hours after
     the boundary, and the next one from 24 hours before it; for another quarter, it answers `STPCreditKeyQuarter`
-    with the current quarter (§4.2).
+    with the current quarter (§4.2). A store purchase's credits thus take the quarter of its first batch's
+    hand-over to the mint (R2), also when the hand-over follows the store's payment by days.
   - Funded by a code (Q25), the mint accepts only the code's quarter, the quarter of its payment's settlement
     stored with the code (§5.1), and answers another quarter with `STPCreditKeyQuarter` naming it.
     A code is redeemed until the end of the quarter after its own (`credit_codes.expires_at`), then `code_expired`.
@@ -640,8 +664,9 @@ stateDiagram-v2
   direction LR
   [*] --> awaiting: payable request, automatic payment on, stored by the Subscriber
   [*] --> pending: Pay
-  awaiting --> pending: worker: within the limit, header verified or absent, item under 24 hours old
-  awaiting --> [*]: deleted: limit reached, header not verified, item deleted or 24 hours old, automatic payment off
+  awaiting --> pending: Pay now, the row claimed with the credits
+  awaiting --> pending: worker: links checked, within the limit, header verified or absent, item under 24 hours old
+  awaiting --> [*]: deleted: links differ, limit reached, header not verified, item deleted or 24 hours old, automatic off
   pending --> paid: x.pay.result, every credit RRRedeemed
   pending --> refused: x.pay.result, a credit refused
   pending --> unconfirmed: acceptance of its credits ended without a result
@@ -655,6 +680,8 @@ stateDiagram-v2
 - A payment of a request item exists once, by the unique index of `credit_payments` (§5.2).
 - An automatic payment is an `awaiting` row that the Subscriber writes for a payable request item (§1.5)
   received while the contact's automatic payment is on; an item received before it was turned on is paid by Pay.
+  The Subscriber writes it for a contact whose links are not found different (`service_link_checked` null or 1, §1.3),
+  and its `CEvtPayRequested` has `autoPaid = True`; for another request item, `autoPaid = False`.
   The Subscriber also runs in the iOS notification service extension (`mainApp: false`, NotificationService.swift:1154),
   and the credits worker, which runs in the main app only (§6), sends the rows:
 
@@ -662,19 +689,27 @@ stateDiagram-v2
 on start, and when signalled:
   for each awaiting payment, oldest first:
     the request item deleted, 24 hours old or more, or automatic payment off  → row deleted, CEvtPayRequested autoPaid = False
+    the contact's links not checked (§1.3)                                   → the check run; kept while it has no outcome
+    the contact's links differ                                               → row deleted; the item is not payable
     the header checking (step 7)                                             → kept, tried again when the header changes
     the header not verified (step 7), or the monthly limit reached           → row deleted, CEvtPayRequested autoPaid = False
-    otherwise → credits claimed and the limit checked in one transaction, x.pay sent, status pending
+    otherwise → in one transaction: the row claimed while it is awaiting, credits claimed, the limit checked;
+                x.pay sent, status pending
 ```
 
 - A row deleted by the worker leaves the request item payable by Pay.
+- An item with an `awaiting` row shows "Pending" with "Pay now" (Q29). Pay now, as `APIPayRequest`, claims the row
+  by `UPDATE credit_payments SET status = 'pending' … WHERE status = 'awaiting'` in the transaction
+  that claims its credits; the worker sends a row only while it is `awaiting` in its own transaction,
+  so the item has one payment and one `x.pay`.
 - Step 7 adds the header's rows of the worker; without step 7, a contact has no header.
 
 ### 2.6 A redemption in the bot core
 
 ```
 state     credit_redemptions.status   next
-pending   'pending'                   done, when the mint answers or with a final code; pending, on a transient error
+pending   'pending'                   done, when the mint answers or with a code that is not transient;
+                                      pending, on a transient error or the same x.pay delivered again
 done      'done'                      —
 ```
 
@@ -685,25 +720,36 @@ stateDiagram-v2
   [*] --> done: no redeemer key, or not this core's request, every credit RRNotRequested
   pending --> pending: transient error, retried with the same request reference
   pending --> done: CreditsRedeemed, x.pay.result sent, CEvtCreditsPaid
-  pending --> done: final code, every credit RRNotRequested
+  pending --> done: a code that is not transient, every credit RRNotRequested
+  pending --> pending: the same x.pay delivered again, nothing sent
+  done --> done: the same x.pay delivered again, its stored x.pay.result sent again
 ```
 
 An `x.pay` is answered at once with every credit `RRNotRequested` in `x.pay.result`:
 
 - stored as `done`, when the core holds no redeemer key, or the request item is not a request that this core sent;
-- without a row, when a redemption of the same request exists (the unique index of `credit_redemptions`, §5.2).
+- without a row, when a redemption of the same request exists with other credits
+  (the unique index of `credit_redemptions`, §5.2).
+
+An `x.pay` that holds the credits of the request's existing redemption is the same message delivered again:
+the agent notifies an unacknowledged message again, with `redelivered` (simplexmq Agent.hs:3785-3804),
+and the core processes it again (the index of `msg_deliveries` on `agent_msg_id` admits a second row,
+chat_schema.sql:1262-1265). It is answered from that redemption: with nothing while it is `pending`,
+as the worker sends `x.pay.result` when it is done, and with its stored results when it is `done`.
 
 In a redeemable `x.pay`, the core answers `RRNotRequested` without redeeming for a credit of a quarter
 whose key it lacks, a second occurrence of one credit, and credits beyond the amount.
-A final code of the mint (`bad_request`, `unsupported_version`, and the final codes of §2.3) makes the redemption
-`done`, every credit answered `RRNotRequested`; transient codes are those of §2.3.
+A code of the mint other than a transient code of §2.3, such as `bad_request` or `unsupported_version`,
+makes the redemption `done`, every credit answered `RRNotRequested`; a transient code is retried.
 `APIGetCreditRedemptions` (§4.4) lists the redemptions of a contact, so the bot's code reads them after a restart.
 
 ### 2.7 A return of unspent credits (D7)
 
 ```
 state      credit_returns.status   next
-returning  'returning'             recorded, when the mint answers; held again, with a final code; returning, on a transient error
+returning  'returning'             returning, while batches remain or after a transient error;
+                                   recorded, when every batch is answered and one was accepted;
+                                   deleted, its credits held again, when its first batch is refused
 recorded   'recorded'              refunded, when the mint reports the refund paid
 refunded   'refunded'              —
 ```
@@ -712,22 +758,32 @@ refunded   'refunded'              —
 stateDiagram-v2
   direction LR
   [*] --> returning: APIReturnCredits, credits claimed atomically
-  returning --> returning: transient error, retried with the same return key
-  returning --> recorded: CreditsReturned, credits returned or refused
-  returning --> [*]: final code, credits held again
+  returning --> returning: next batch, or a transient error retried with the same return key
+  returning --> recorded: every batch answered, one accepted
+  returning --> [*]: first batch refused, credits held again
   recorded --> refunded: the refund is paid
 ```
 
-- A return of a purchase is signed by that purchase's key (§4.2); a purchase has one return.
+- A return of a purchase is signed by that purchase's key (§4.2); a purchase has one return,
+  sent in batches of at most 16 credits signed by the same key.
   It holds held credits of the purchase's quarter, and `RDOriginalPayment` for a code paid by card,
-  or `RDCryptoAddress` for a code paid in Bitcoin or Monero, as the purchase's `codePaid` names (§4.2).
-- The mint answers `bad_request`, and the app holds the credits again, for a return:
+  or `RDCryptoAddress` in the currency that paid, for a code paid in Bitcoin or Monero, as `codePaid` names (§4.2).
+- The mint checks the return once, when its first batch creates its `credit_returns` row,
+  and answers `bad_request`, the app holding the credits again, for a return:
   - of a purchase funded by a store receipt; the app shows the store's refund page for it (§4.4);
   - of a code without a payment, issued free;
   - 14 days or more after the code's payment settled (`credit_codes.paid_at`, §5.1, Q25);
-  - with `RDCryptoAddress` for a code paid by card, or `RDOriginalPayment` for a code paid in Bitcoin or Monero;
-  - with a credit of another quarter than the purchase's;
-  - whose credits, with those of its earlier batches, exceed the purchase's credits.
+  - with `RDCryptoAddress` for a code paid by card, `RDOriginalPayment` for a code paid in Bitcoin or Monero,
+    or `RDCryptoAddress` in another currency than the one that paid (Q28).
+- Each batch, the first included, is then answered per credit, in this order:
+  - a credit spent before by this return's key is answered `RRRedeemed`, so a batch repeated after a lost reply,
+    also after the 14 days, gets the same answer;
+  - a batch whose other credits hold one of another quarter than the purchase's, or whose new spends,
+    with the return's earlier spends, exceed the purchase's credits, is answered `bad_request`;
+  - each other credit is spent as in a redemption.
+- The app keeps the return `returning` until every batch is answered: a batch answered `bad_request`
+  after an accepted batch holds its own credits again, and the return ends `recorded`
+  with the credits that the mint accepted.
 - A return without a purchase, of any held credits not expired, is signed by a new key and names `RDCryptoAddress`.
   The mint accepts it only while its configuration opens such returns (`[credits] open_returns`, §6):
   when SimpleX Chat Ltd stops accepting credits before they expire.
@@ -747,9 +803,10 @@ by the first rule that holds:
 ```
 rule                                                                              state
 no row, and no verified certificate with teeEvidence                              none: no header
+no row, a verified certificate with teeEvidence, the connection not made          none: no header
 requested_at set and less than 24 hours ago                                       checking
 requested_at set and 24 hours ago or more                                         not verified, TFNoEvidence
-no row, a verified certificate with teeEvidence (Q24)                             checking, and x.tee.request is sent
+no row, a verified certificate with teeEvidence (Q24), the connection made        checking, and x.tee.request is sent
 failure set                                                                       not verified, the failure
 code_ad ≠ the current codeAD, or valid_until ≤ now                                checking, and x.tee.request is sent
 otherwise                                                                         verified
@@ -758,11 +815,12 @@ otherwise                                                                       
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Checking: certificate states teeEvidence, x.tee.request sent
+  [*] --> Checking: connection made, certificate states teeEvidence, x.tee.request sent
   [*] --> Verified: x.tee.evidence verifies
   [*] --> NotVerified: x.tee.evidence fails
-  Verified --> Checking: new codeAD, or valid_until passed, x.tee.request sent
+  Verified --> Checking: new codeAD, valid_until passed, or Check again, x.tee.request sent
   Verified --> NotVerified: x.tee.evidence fails
+  Checking --> Checking: x.tee.evidence of another challenge, changes nothing
   Checking --> Verified: x.tee.evidence verifies
   Checking --> NotVerified: x.tee.evidence fails, or 24 hours pass
   NotVerified --> Checking: Check again, x.tee.request sent
@@ -771,13 +829,23 @@ stateDiagram-v2
 
 - "x.tee.request is sent" writes a new random 32-byte `challenge` and `requested_at` in the row, once per `codeAD`
   and statement; "Check again" (`APIRequestContactTee`) always sends a new one.
+  A request is sent only to a contact whose connection is made (`CON`), so the row always holds a `codeAD`.
 - Evidence is verified with the row's `challenge` while a request is outstanding, and with an empty challenge
-  otherwise, so evidence of an earlier request does not verify (`TFReportData`).
-- Received evidence clears `requested_at` and `challenge` and replaces the row:
+  otherwise.
+- Evidence that fails with `TFReportData` while a request is outstanding changes nothing: the row and the request
+  stay, and the answer to the request is awaited. Evidence of an earlier challenge, and the bot's evidence
+  of the connection that crosses the app's first request, end this way.
+- Other received evidence clears `requested_at` and `challenge` and replaces the row:
   a verified one clears `failure`, a failed one keeps the last verified details and sets `failure`.
 - A product absent from `minTcb` fails with `TFTcbBelowMinimum`.
-- A ratchet re-sync of the contact sends `x.tee.request` when it reaches `RSAgreed` (Subscriber.hs:719-727);
-  the earlier phases, which also emit `CEvtContactRatchetSync` (Subscriber.hs:740-743), send nothing.
+- When the contact's connection is made (`CON`), the bot sends evidence with an empty challenge (§4.4),
+  and the app sends `x.tee.request` to a contact whose verified certificate states `teeEvidence` and that has no row;
+  the two cross, and the bot's answer to the request verifies the header.
+- A ratchet re-sync of the contact sends `x.tee.request` when its `RSYNC` reaches `RSAgreed`, in either branch
+  of Subscriber.hs:719-728: line 723 for a connection whose security code the user verified, which clears
+  that verification, and line 728 otherwise; the earlier phases, which also emit `CEvtContactRatchetSync`
+  (Subscriber.hs:741-743), send nothing.
+  The bot core sends nothing at `RSAgreed`: it answers the app's request.
 - Q22 B: while the header is checking or not verified, the contact's automatic payments wait in the worker (§2.5):
   checking keeps them for up to 24 hours from their request item, and not verified leaves them to Pay.
 
@@ -799,14 +867,16 @@ sequenceDiagram
     Mint-->>App: CreditSignatures
     App->>App: complete, finish or consume the store purchase, CEvtCreditPurchaseUpdated
   else q outside the mint's window
-    Mint-->>App: CreditKeyQuarter {keyQuarter = q'}
-    App->>App: batch 1 blinded again with q' when the app holds its key, otherwise waiting
+    Mint-->>App: CreditKeyQuarter {keyQuarter = q', codePaid}
+    App->>App: q' within the app's window (§2.3): batch 1 blinded again with q', or waiting without its key
+    App->>App: q' outside the app's window: purchase refused for its key quarter
   end
 ```
 
 - A batch repeated after a lost reply is answered from `credit_issuances`, and nothing is written.
 - The indices of a batch follow §2.4; another batch is answered `bad_request`.
 - `keyQuarter` of later batches is ignored: the purchase's stored quarter signs them.
+  Signatures whose `keyQuarter` differs from it refuse the purchase (§2.3).
 - A code paid in an earlier quarter takes the `else` branch once: the mint names the code's quarter (§2.4).
 - `CreditSignatures` of a code purchase names the code's payment, card or crypto, and its settlement time
   (`codePaid`, §4.2), which the app stores with the purchase for its return (§2.7).
@@ -906,8 +976,8 @@ sequenceDiagram
   participant Core as Bot core
   participant Code as Bot's code, in the TEE
   participant FW as SEV-SNP firmware
-  App->>Core: x.tee.request {challenge}, or the contact connected, or its ratchet re-synced (RSAgreed)
-  Core->>Code: CEvtTeeEvidenceRequested {challenge}, or the existing contact events with an empty challenge
+  App->>Core: x.tee.request {challenge}, or the contact connected
+  Core->>Code: CEvtTeeEvidenceRequested {challenge}, or the contact's connection event with an empty challenge
   Code->>Core: APIGetTeeReportData {contactId, challenge, releaseId, providers}
   Core-->>Code: CRTeeReportData, 64 bytes from the connection's codeAD and the challenge
   Code->>FW: extended report request with that report data
@@ -972,7 +1042,10 @@ STPCreditSignatures
     signatures :: NonEmpty BlindSignature,
     codePaid :: Maybe CodePaid
   }
-STPCreditKeyQuarter {keyQuarter :: Quarter}
+STPCreditKeyQuarter
+  { keyQuarter :: Quarter,
+    codePaid :: Maybe CodePaid
+  }
 STPCreditsRedeemed {results :: NonEmpty RedeemResult}
 STPCreditsReturned
   { results :: [RedeemResult],
@@ -983,7 +1056,8 @@ STPCreditsReturned
 - `funding` and `keyQuarter` are read while the purchase key is unknown to the mint, and ignored after (§2.4).
 - `STPCreditKeyQuarter` answers a first batch of another quarter than the mint accepts (§2.4):
   the current quarter for a store receipt, the code's quarter for a code.
-- `codePaid` is the code's payment and its settlement time for a purchase funded by a paid code,
+  The app accepts the named quarter only within its window (§2.3).
+- `codePaid` of both responses is the code's payment and its settlement time for a purchase funded by a paid code,
   and `Nothing` for a store receipt or a code issued free (§1.4).
 - A request with `funding` holds at most 8 blinded messages, a request without it at most 16,
   and a redemption or a return at most 16 credits (§4.3).
@@ -997,13 +1071,13 @@ STPCreditsReturned
   The dispatch already refuses a `purchaseKey` other than the verified key (Service.hs:707-709).
 - `STCRedeemCredits` is answered only for a key listed in `[credits] redeemer_keys`; other keys get `bad_request` (R5).
 - `STCReturnCredits` follows §2.7, whose refusals are answered `bad_request`.
-  A return of more than 16 credits is sent in batches signed by the same key,
-  which add to one return; a credit spent before by the same key is answered `RRRedeemed`,
-  so a batch repeated after a lost reply gets the same answer.
+  A return of more than 16 credits is sent in batches signed by the same key, which add to one return;
+  the return's checks run at its first batch, and a credit spent before by the same key is answered `RRRedeemed`
+  before any other check, so a batch repeated after a lost reply gets the same answer.
   `STCReturnStatus` answers the return of its key with empty `results`.
 - Errors reuse `StoreServiceErrorCode`: `product_unavailable` for a store product without a pack,
   and `code_invalid`, `code_used` and `code_expired` for credit codes as for badge codes.
-  The transient and final codes are those of §2.3.
+  The classes of codes are those of §2.3.
 - The badge purchase paths answer `product_unavailable` for a `StoreCredits` product (Service.hs:863-865).
 - docs/protocol/badges-rpc.md and badges-rpc.schema.json describe the new commands and responses,
   which tests/BadgeTests.hs:1209 checks against the service's JSON.
@@ -1117,6 +1191,7 @@ data CreditFundingKind = CFKCode | CFKAppStore | CFKPlay
 data CreditPurchaseFailure
   = CPFService {code :: StoreServiceErrorCode}
   | CPFBadSignature
+  | CPFKeyQuarter {keyQuarter :: Quarter}
 
 data CreditPurchaseStatus = CPSStashed | CPSIssuing | CPSWaiting | CPSComplete | CPSRefused
 
@@ -1143,7 +1218,9 @@ data CreditHistoryEntry
   by `enumJSON` with `dropPrefix "RR"`, `"CFK"`, `"CPS"` and `"CRS"`.
 - `returnable` is the number of held credits of a purchase's quarter that a return may take (§2.7):
   at most its credits, for a purchase funded by a paid code, within 14 days of its `paidAt`, without a return;
-  0 otherwise. The app offers the destination that its `payment` names: the card, or a Bitcoin or Monero address.
+  0 otherwise. The app offers the destination that its `payment` names: the card, or an address in the currency
+  that paid (Q28).
+- `CPFKeyQuarter` names the quarter that the mint named outside the app's window (§2.3).
   The app shows Return for a purchase with `returnable` above 0, and a link to the store's refund page
   for a purchase of the last 14 days funded by the App Store or Google Play.
 - `APIReturnCredits` with `purchaseId` returns that purchase's returnable credits; without it, while returns are open,
@@ -1246,9 +1323,9 @@ CEvtTeeEvidenceRequested {user, contact, challenge :: ByteString}
   "Check again" of the detail sheet sends it.
 - `APISendTeeEvidence` refuses evidence that `verifyTeeEvidence` fails
   with the contact's own `codeAD` and the challenge.
-- `CEvtTeeEvidenceRequested` follows `x.tee.request` with its challenge; the bot's code also answers,
-  with an empty challenge, a new contact and a ratchet re-sync whose `CEvtContactRatchetSync` reports `RSAgreed`
-  (Subscriber.hs:723-727, 740-743), and no earlier phase of it.
+- `CEvtTeeEvidenceRequested` follows `x.tee.request` with its challenge; the bot's code also answers
+  a new contact (`CEvtContactConnected`) with an empty challenge. A ratchet re-sync is answered only through
+  the app's `x.tee.request` (§2.8).
 - `ContactTeeState` is encoded by `enumJSON` with `dropPrefix "CTS"`.
 
 ### 4.5 Tooling for keys and certificates
@@ -1372,10 +1449,10 @@ CREATE INDEX idx_credit_purchases_code ON @credit_purchases(credit_code_id);
 
 - A purchase is funded by its `payment_id` or its `credit_code_id`;
   `key_quarter` is the quarter accepted at its first batch.
-- A code is written paid at its invoice's settlement, or at the release of a payment held for screening,
+- A code is written paid at its invoice's settlement, or at the release of a held payment,
   as badge codes are (`markCodePaid`, Orders.hs:203, 280):
-  `paid_at` is that time, `key_quarter` its quarter, `code_payment` `card` for a Stripe invoice
-  and `crypto` for a BTCPay one, and `expires_at` the end of the quarter after `key_quarter` (Q25).
+  `paid_at` is that time, `key_quarter` its quarter, `code_payment` the text of its `ServicePaymentMethod`
+  (`card`, `btc` or `xmr`, §1.4), and `expires_at` the end of the quarter after `key_quarter` (Q25).
   A code issued free has `key_quarter` and `expires_at` set the same way from its issue,
   and no `code_payment` or `paid_at`.
 - `credit_spends.spent_by` is the redeemer key of a redemption, and `request_ref` its `RedeemRequestRef`;
@@ -1608,11 +1685,13 @@ CREATE TABLE contact_tee(
   run as `runBadgeWorker` with `withRetryInterval` after `waitChatStartedAndActivated` (Commands.hs:5864-5870),
   started in the main app only, beside `startBadgeWork` (Commands.hs:278-286),
   and stopped in `stopChatController` beside `stopBadgeWorkers` (Commands.hs:388-402).
-  It runs the purchases of §2.3, the automatic payments of §2.5, the redemptions of §2.6 and the returns of §2.7,
-  and marks payments `unconfirmed` (§2.5).
+  It runs the link checks of §1.3, the purchases of §2.3, the automatic payments of §2.5, the redemptions of §2.6
+  and the returns of §2.7, and marks payments `unconfirmed` (§2.5).
 - `Simplex.Chat.Library.Subscriber`: `MCPayRequest` from a verified service → `CEvtPayRequested`,
   and, when the contact's automatic payment is on, an `awaiting` payment and a signal to the credits worker (§2.5, R7);
-  `x.pay` in a core → the cases of §2.6, a pending redemption and a signal to the credits worker;
+  `CON` of a contact whose profile holds certificates → a signal to the credits worker for the check of §1.3;
+  `x.pay` in a core → the cases of §2.6, a pending redemption and a signal to the credits worker,
+  or, for the same `x.pay` delivered again, the answer from its redemption;
   `x.pay.result` → credit and payment states, `CEvtPayResult`.
 - `Simplex.Chat.Store.Credits`, new, and the migrations of §5.2.
 - `Simplex.Chat.Badges.CLI` (CLI.hs:28-63): the tooling of §4.5.
@@ -1647,10 +1726,12 @@ Step 7:
 - `Simplex.Chat.Controller` and `Simplex.Chat` (Chat.hs:63-74): `teeReleaseKeys` and `teeRoots` in `ChatConfig`;
   the commands, responses and events of §4.4.
 - `Simplex.Chat.Protocol`: the next chat version, `XTeeEvidence` and `XTeeRequest`, their tags and encodings.
-- `Simplex.Chat.Library.Subscriber`: `x.tee.evidence` → verification and the row; `x.tee.request`
-  → `CEvtTeeEvidenceRequested`; `RSAgreed` of a contact with a row or a certificate with `teeEvidence`
-  → `x.tee.request` (§2.8); a change of the header signals the credits worker, whose awaiting payments
-  wait while the header is checking (§2.5, Q22).
+- `Simplex.Chat.Library.Subscriber`: `x.tee.evidence` → verification and the row, or nothing for evidence
+  that fails with `TFReportData` while a request is outstanding; `x.tee.request` → `CEvtTeeEvidenceRequested`;
+  `CON` of a contact whose verified certificate has `teeEvidence` and that has no row → `x.tee.request`;
+  `RSYNC` `RSAgreed`, in both branches of Subscriber.hs:719-728, of a contact with a row or a certificate
+  with `teeEvidence` → `x.tee.request` (§2.8); a change of the header signals the credits worker,
+  whose awaiting payments wait while the header is checking (§2.5, Q22).
 - `Simplex.Chat.Library.Commands`: the API of §4.4; `tee` of the tooling (§4.5).
 - `Simplex.Chat.Store.Tee`, new, and the migration of §5.2.
 - `Simplex.Chat.View`: the CLI lines of the header's state and of the evidence received.
@@ -1686,8 +1767,8 @@ Step 7:
   the hand-over by `APIPurchaseCredits`, finishing or consumption on completion and on the refusals of §2.3
   (BadgeStore.swift:335-342, 565-568); the link to the web page as `badgeBrowserAllowed` (BadgeStore.swift:39-41).
 - New views of part 1 (Product surface): Community Credits, Buy credits with the expiry date, Redeem code,
-  the payment request item with Pay, Not now, automatic payment, pending, "Not payable"
-  and "Connect through … to pay",
+  the payment request item with Pay, Not now, automatic payment, "Pending" with "Pay now" for a payment
+  that awaits sending (Q29), pending, "Not payable" and "Connect through … to pay",
   the reminder banner, the history filtered by profile, Return unused credits with its destination,
   and the store's refund page for a store purchase; the request items read `APIGetChatPayments`
   when a service's chat opens.
@@ -1720,11 +1801,15 @@ R2    creditAcceptedUntil at quarter ends, the year's last among them; the mint 
       until a key is added; the mint's startup refuses a key file without the previous quarter;
       a code paid in quarter q and redeemed in q + 1 gives credits of q, after a CreditKeyQuarter answer naming q;
       the code is answered code_expired after the end of q + 1; the code's paid_at, quarter and payment
-      are written at settlement and at the release of a screened payment
+      are written at settlement and at the release of a held payment;
+      a store receipt handed over in quarter q + 1 for a store payment of quarter q gives credits of q + 1
 R3    the wallet takes the oldest key quarter first, among held credits only; two concurrent payments
       with one held credit send it once (SQLite and PostgreSQL)
 R4    RFC 9474 test vectors of the deterministic variant; the mint's tables hold no message or signature of a credit
-      before its spend, and no time of an issuance or a spend
+      before its spend, and no time of an issuance or a spend; a CreditKeyQuarter answer naming a quarter
+      outside the app's window (a future quarter, a quarter before the previous one, a code's quarter other than
+      that of its paidAt) refuses the purchase with CPFKeyQuarter and leaves its store transaction unfinished,
+      and so do signatures whose keyQuarter differs from the purchase's
 R5    a second redemption is answered RRAlreadySpent; a redemption repeated with the same redeemer key and request
       reference is answered RRRedeemed; a redemption signed by an unlisted key is answered bad_request;
       a redemption, a return or an exchange that holds one message twice is answered bad_request;
@@ -1736,19 +1821,27 @@ R6    a payment request from a contact without a valid certificate creates no pa
       a contact prepared with the service's short link and another full link is not paid;
       APIGetChatPayments after a restart gives the state of each request item (app fixture)
 R7    automatic payment within the monthly limit of the calendar month, UTC, counting paid and pending payments,
-      approved and automatic; beyond it, CEvtPayRequested with autoPaid = False; a request received with
+      approved and automatic; beyond it, CEvtPayRequested with autoPaid = False; the Subscriber's CEvtPayRequested
+      has autoPaid = True with an awaiting row; Pay now on an awaiting item, concurrent with the worker,
+      sends one x.pay; a contact whose links are not checked has its awaiting row sent after the worker's check,
+      and deleted when the links differ; a request received with
       mainApp off is paid automatically when the chat starts with mainApp on within 24 hours, and left to Pay
       after them; a request received before automatic payment was turned on, or whose item was deleted,
       is not paid automatically; a deleted awaiting row leaves the item payable by Pay
 R8    issuance and redemption in chat scenario tests through service requests,
       with the store service of tests/Bots/StoreService; a funded request with 8 blinded messages and a JWS
       padded to 7.5 KB; a purchase stashed or issuing before a restart completes after it, also after its profile
-      is deleted; a store transaction handed over twice makes one purchase; transient codes are retried and final
+      is deleted; a store transaction handed over twice makes one purchase; transient codes are retried, refusing
       codes refuse the purchase; the store transaction is finished after receipt_invalid, receipt_used, test_purchase
-      and transfer_limited only; a signature failing finalize refuses the purchase with bad_signature;
-      a redemption whose reply timed out completes after a restart, with x.pay.result;
+      and transfer_limited only; product_unavailable keeps the purchase, which is sent again a day later
+      (shifted clock) and completes once the product is available; a signature failing finalize refuses the purchase
+      with bad_signature; a redemption whose reply timed out completes after a restart, with x.pay.result;
+      the same x.pay delivered again before the bot's ACK (the core stopped after its redemption's commit)
+      is answered with nothing while the redemption is pending and with its stored results once done,
+      and the app's credits stay redeemed; a second x.pay for one request with other credits is answered RRNotRequested;
       a bot core without a redeemer key, a second x.pay for one request, a credit of a quarter without a key
-      in the bot, and a final code of the mint each answer RRNotRequested; APISetCreditRedeemerKey before StartChat;
+      in the bot, and a code of the mint that is not transient each answer RRNotRequested;
+      APISetCreditRedeemerKey before StartChat;
       APIGetCreditRedemptions after a restart lists the redemptions
 R9    export and import of the chat archive keep credits and their states
 R10   reminder dates 30 and 7 days before the oldest credits expire; a dismissed reminder stays dismissed
@@ -1760,7 +1853,11 @@ R17   a return of a card-paid code purchase within 14 days of its payment's sett
       the return recorded with RDOriginalPayment, refunded after support records it; a second batch of one return
       adds to it; answered bad_request, with the credits held again: a return 14 days or more after the settlement,
       of a store purchase, of a free code, with RDCryptoAddress for a card payment, with RDOriginalPayment
-      for a crypto payment, with a credit of another quarter, and beyond the purchase's credits over its batches;
+      for a crypto payment, with RDCryptoAddress in Monero for a Bitcoin payment and in Bitcoin for a Monero one,
+      with a credit of another quarter, and beyond the purchase's credits over its batches;
+      a batch repeated after a lost reply is answered RRRedeemed for its credits, also after the 14 days
+      and at the purchase's count; a batch refused after an accepted one holds its credits again,
+      and the return ends recorded with the accepted credits;
       returnable is 0 for each such purchase, and CreditSignatures names the code's payment and settlement
 R18   a return without a purchase is answered bad_request while returns are closed, and recorded with
       RDCryptoAddress while they are open
@@ -1781,11 +1878,12 @@ R15   Decline: x.gift.status declined, the giver's exchange, new held credits fo
 
 step 7
 R20   AMD's ASK of Milan, Genoa and Turin verifies by the compiled ARK of its product (the real certificates);
-      real evidence, copied with the Apache 2.0 notices of its sources: verifySnpReport verifies the Milan report attestation.bin
-      with vcek.testcer and milan.testcer of google/go-sev-guest verify/testdata (commit 609f29a27113),
-      paired as its TestRealAttestationVerification pairs them (verify/verify_test.go:785-792),
-      and report_milan.hex with vcek_milan.der and cert_chain_milan of virtee/sev tests/certs_data,
-      as its milan_report test pairs them (tests/certs.rs:78);
+      real evidence, copied with the Apache 2.0 notices of its sources: verifySnpReport verifies the Milan report
+      attestation.bin with vcek.testcer and the ASK of milan.testcer, AMD's Milan cert_chain,
+      of google/go-sev-guest verify/testdata (commit 609f29a27113), paired as its TestRealAttestationVerification
+      serves them (verify/verify_test.go:421-435), and report_milan.hex with vcek_milan.der of virtee/sev
+      tests/certs_data, which its milan_report test verifies with the built-in Milan ARK and ASK
+      (tests/certs.rs:76-92), here with the ASK of milan.testcer;
       the Turin VCEK vcek_turin.der of virtee/sev (commit 1fe938f3936b) verifies by its chain cert_chain_turin,
       and its 8-byte hwid and SPLs, fmcSPL included, are read; Genoa and Turin reports are generated:
       with a generated ARK, ASK and VCEK of the same forms (RSA-4096 PSS, with and without the trailer field,
@@ -1793,14 +1891,21 @@ R20   AMD's ASK of Milan, Genoa and Turin verifies by the compiled ARK of its pr
       and challenge verifies, and each row of §1.6 fails with its TeeFailure when its field is changed:
       another connection's codeAD, another challenge, an unknown measurement, DEBUG set, a VLEK signer,
       MASK_CHIP_KEY set, a chip id of zeros, another hwid, a Turin hwid with CHIP_ID bytes 8 to 63 not zero,
-      SPLs unequal to the VCEK's, a TCB below the minimum, a product absent from minTcb, an expired statement,
+      SPLs unequal to the VCEK's, an SPL of the product absent from the VCEK, a TCB below the minimum,
+      a product absent from minTcb, an expired statement,
       an unknown or wrong release key, versions 1 and 6, another signature algorithm, a changed byte under
       the signature; a hwid with and without an inner OCTET STRING tag; teeReportData of fixed inputs
       gives a fixed hash (vector)
 R21   chat scenario: the bot sends evidence when the contact connects, and the header is verified;
-      after a ratchet re-sync reaches RSAgreed the header is checking, x.tee.request is sent with a challenge,
-      and new evidence with that challenge verifies it; the earlier phases of a re-sync send nothing;
-      Check again sends a new challenge, and evidence for the earlier challenge fails; a statement past
+      for a certificate with teeEvidence, the app's request and the bot's evidence of the connection cross,
+      the crossing evidence changes nothing, and the answer to the request verifies the header;
+      a prepared contact without a connection sends no request and shows no header;
+      after a ratchet re-sync started by the app, and one started by the bot, reaches RSAgreed, with and without
+      a verified security code, the header is checking, x.tee.request is sent with a challenge,
+      the bot sends nothing on its own, and the evidence with that challenge verifies it;
+      the earlier phases of a re-sync send nothing;
+      Check again from verified and from not verified sends a new challenge, and evidence for the earlier challenge
+      changes nothing while the new request is outstanding; a statement past
       valid_until reads as checking and sends x.tee.request; without an answer for 24 hours (shifted clock)
       the header is not verified; after Check again it is checking, then verified by new evidence;
       a contact whose certificate has teeEvidence and that sends nothing is checking, then not verified;
