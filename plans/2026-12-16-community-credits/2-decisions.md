@@ -23,6 +23,8 @@
   17 Dec 2026, plan page.
 - **D16 (Q10).** Credits are signed with the blind RSA signatures of RFC 9474 and 2048-bit keys.
   17 Dec 2026, plan page.
+- **D21 (Q14).** Credits are signed with one key per calendar quarter;
+  a credit sold in quarter q is accepted until the end of quarter q + 4. 17 Dec 2026, conversation.
 
 ## Purchase
 

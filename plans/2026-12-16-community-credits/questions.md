@@ -1,7 +1,7 @@
 # Questions
 
-Q3 and Q14 are open. Each answered question is a decision in [2-decisions.md](2-decisions.md):
-Q7 D14, Q8 D15, Q9 D17, Q10 D16, Q11 D18, Q12 D19, Q13 D20.
+Q3 is open. Each answered question is a decision in [2-decisions.md](2-decisions.md):
+Q7 D14, Q8 D15, Q9 D17, Q10 D16, Q11 D18, Q12 D19, Q13 D20, Q14 D21.
 Q7 to Q14 were found while part 3 was drafted; Q11 to Q13 concern gifts.
 
 ## Q3. May users send credits to each other?
