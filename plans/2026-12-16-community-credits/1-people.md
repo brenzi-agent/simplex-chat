@@ -46,18 +46,19 @@ TEE detail sheet](images/1-01-screens.png)
    the contact's chat shows it with its expiry date, Accept and Decline.
 6. **Checkout** on the web page: the date until which the credits are accepted, beside the price;
    "Deliver my credits at once", which the buyer ticks before paying; the code with a receipt to save.
-7. **TEE header** in the chat of a contact that sends TEE evidence: "✓ TEE verified" (Q23),
-   "Checking…" while new evidence is awaited, or "TEE not verified". A tap opens the detail sheet:
-   the release, its measurement, the AMD product and its security patch level,
-   the AI provider releases that the bot accepted, the time of the check, and the security code it is bound to.
+7. **TEE header** in the chat of a service whose certificate states that it sends TEE evidence (Q24),
+   and of a contact that sends it: "✓ TEE verified" (Q23), "Checking…" while new evidence is awaited,
+   or "TEE not verified". A tap opens the detail sheet: the release, its measurement, the AMD product
+   and its security patch level, the AI provider releases that the bot accepted, the time of the check,
+   the security code it is bound to, and "Check again".
    A payment request of such a contact shows the header's state (Q22).
 
 ## Flows
 
 - **F1, buy on the web (U1):** choose a pack on badges.simplex.chat, with its expiry date →
   tick "Deliver my credits at once" → pay by card, Bitcoin or Monero →
-  the page shows a code, its QR code and a receipt → in the app, Community Credits → Redeem code →
-  the credits are added to the balance.
+  the page shows a code, its QR code and a receipt with the date to redeem it by →
+  in the app, Community Credits → Redeem code → the credits are added to the balance.
 - **F2, buy in the app (U1):** Community Credits → Buy credits → a pack → the store's payment sheet →
   "Adding credits…" → the new balance.
 - **F3, pay a service (U2, U3):** the service asks for $1 in the chat →
@@ -76,17 +77,17 @@ TEE detail sheet](images/1-01-screens.png)
   the card that paid, or an address for Bitcoin or Monero → "Returning…" → "Returned, refund recorded" →
   "Refunded" once SimpleX Chat Ltd has paid it. A store purchase shows the store's refund page instead.
 - **F7, TEE header (U9):** the service's chat opens → "✓ TEE verified" → a tap → the detail sheet.
-  After the connection's security code changes, or the release statement's validity ends:
-  "Checking…" → the bot sends new evidence → "✓ TEE verified", or "TEE not verified".
-  While the header is not verified, automatic payments to the service wait,
-  and its payment requests show the state (Q22).
+  After the connection's security code changes, the release statement's validity ends, or "Check again":
+  "Checking…" → the bot sends new evidence for a new random challenge → "✓ TEE verified", or "TEE not verified".
+  While the header is checking, automatic payments to the service wait, for up to a day;
+  while it is not verified, they wait for the user's Pay, and its payment requests show the state (Q22).
 
 ## Principles and rules
 
 | Id | Rule | Stories |
 |---|---|---|
 | R1 | A credit is worth $1. One denomination exists. | U1, U2 |
-| R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. | U1, U5 |
+| R2 | A credit sold in calendar quarter q, the quarter in which its payment settled, is accepted until the end of quarter q + 4; a code from the web page is redeemed by the end of quarter q + 1 (Q25). | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. | U1, U6 |
 | R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in a gift's exchange (Q3). | U6, U7 |
@@ -101,12 +102,12 @@ TEE detail sheet](images/1-01-screens.png)
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, and is filtered by profile. | U4 |
-| R17 | The unspent credits of a purchase on the web page are returned within 14 days of it, once, and refunded to the card that paid, or to an address the user gives for Bitcoin or Monero; a store purchase is refunded by its store. | U8 |
+| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives; a store purchase is refunded by its store. | U8 |
 | R18 | When SimpleX Chat Ltd stops accepting credits before they expire, the held credits are returned and refunded to an address the user gives. | U8 |
-| R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt; Buy credits in the apps shows the expiry date. | U1, U5 |
+| R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt with the date to redeem the code by; Buy credits in the apps shows the expiry date. | U1, U5 |
 | R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release and the provider releases that the bot accepted (D24). | U9 |
-| R21 | A new security code of the connection, or the end of a release statement's validity, returns the header to "Checking…" until the bot sends new evidence. | U9 |
-| R22 | While the header of a contact that has sent TEE evidence is not verified, automatic payments to it wait; a payment the user approves remains possible (Q22). | U3, U9 |
+| R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…", then "TEE not verified", until it sends some (Q24). | U9 |
+| R22 | While the header is checking, automatic payments to the contact wait, for up to a day; while it is not verified, they wait for the user's Pay; a payment the user approves remains possible (Q22). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
 
 What each party learns:
@@ -137,6 +138,8 @@ What each party learns:
 | A quantum computer | Link a spent credit to its purchase (R4) |
 | The host and the cloud of the AI chatbot's bot | Run an image that no release statement names, or one with debugging, and show "TEE verified" (R20) |
 | A contact presenting the evidence of another connection | Show "TEE verified": the report data binds the security code of this connection (R20) |
+| A contact presenting earlier evidence of this connection | Answer "Check again" with it: the report data binds the new challenge (R21) |
+| A service whose certificate states TEE evidence | Show no TEE header by sending no evidence (R21, Q24) |
 
 ## System design
 
@@ -232,24 +235,28 @@ sequenceDiagram
   participant App
   participant Bot as AI chatbot's bot, in a SEV-SNP TEE
   participant FW as AMD SEV-SNP firmware
-  Bot->>Bot: the connection's security code, the release, the provider releases it accepted
+  Bot->>Bot: the connection's security code, the app's challenge, the release, the provider releases it accepted
   Bot->>FW: report request with their hash as report data
   FW-->>Bot: report signed by the VCEK
   Bot->>App: evidence: release statement, report, VCEK and ASK certificates, provider releases
   App->>App: ARK, ASK, VCEK and report signatures, release statement, guest policy, report data
   App->>App: header "✓ TEE verified", or "TEE not verified"
-  Note over App,Bot: new security code or statement ended, "Checking…", evidence requested
+  Note over App,Bot: new security code, statement ended or Check again, "Checking…", evidence requested with a new challenge
 ```
 
-The header's states; a contact that has never sent evidence shows no header:
+The header's states; a contact shows no header until it sends evidence,
+unless its certificate states that it sends evidence (Q24):
 
 ```mermaid
 stateDiagram-v2
   direction LR
+  [*] --> Checking: the certificate states TEE evidence
   [*] --> Verified: evidence verifies
   [*] --> NotVerified: evidence fails
   Verified --> Checking: new security code, or the release statement ends
-  NotVerified --> Checking: evidence requested
+  Verified --> NotVerified: new evidence fails
+  NotVerified --> Checking: Check again, evidence requested with a new challenge
+  NotVerified --> Verified: new evidence verifies
   Checking --> Verified: new evidence verifies
   Checking --> NotVerified: new evidence fails, or none within a day
 ```
