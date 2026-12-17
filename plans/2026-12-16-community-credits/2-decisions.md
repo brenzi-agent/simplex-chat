@@ -14,7 +14,10 @@
 - **D5 (Q6).** Credits are shown in dollars everywhere; an app store shows the local price of a pack.
   16 Dec 2026, plan page.
 - **D6 (Q5).** Credits are sold in packs of $5, $10, $20 and $50. 16 Dec 2026, plan page.
-- **D7 (Q4).** Unused credits are not refunded. 16 Dec 2026, plan page.
+- **D7 (Q4, Q15).** Unused credits are refunded only when they are returned unspent within 14 days of their purchase,
+  or when SimpleX Chat Ltd stops accepting them before they expire.
+  The web page shows the expiry date before payment, asks the buyer to confirm that the credits are delivered at once,
+  and confirms the purchase with a receipt. 17 Dec 2026, plan page.
 - **D9 (Q2).** Credits are kept only in the chat database; its export and migration preserve them.
   16 Dec 2026, plan page.
 - **D14 (Q7).** All profiles of an app share one balance; the history lists the payments of every profile,
@@ -40,6 +43,11 @@
   that the app holds. 16 Dec 2026, plan page.
 - **D17 (Q9).** The app pays a service only in a contact made through the service's short link;
   in another contact of the service, the payment request directs the user to connect through that link.
+  17 Dec 2026, plan page.
+- **D22 (Q16).** The chat of a service shows whether its TEE is verified;
+  this plan specifies what the chat header shows and how the app checks the attestation. 17 Dec 2026, plan page.
+- **D23 (Q18).** A payment without a result shows "Pending": its credit leaves the balance,
+  and a payment without a result by the end of its credit's acceptance is listed as unconfirmed.
   17 Dec 2026, plan page.
 
 ## Gifts
