@@ -1,8 +1,16 @@
 # Questions
 
-All questions are answered; each answer is a decision in [2-decisions.md](2-decisions.md):
+Q3 and Q14 are open. Each answered question is a decision in [2-decisions.md](2-decisions.md):
 Q7 D14, Q8 D15, Q9 D17, Q10 D16, Q11 D18, Q12 D19, Q13 D20.
-The questions below were found while part 3 was drafted, and Q11 to Q13 from the gifts of D8.
+Q7 to Q14 were found while part 3 was drafted; Q11 to Q13 concern gifts.
+
+## Q3. May users send credits to each other?
+
+Open. Gifts are step 6 of the order of work (3-spec.md §8), so steps 1 to 5 do not wait for the answer.
+
+- **A. No.** Credits leave a wallet only as payments to services; step 6 is dropped.
+- **B. Yes, as gifts in a chat.** Step 6 is built as D18 to D20 decide:
+  a gift takes the newest credits, holds up to the whole balance, and is accepted or declined by the recipient.
 
 ## Q7. One balance per profile, or one per app?
 
@@ -62,6 +70,7 @@ Recommendation: A.
 ## Q11. Which credits a gift takes
 
 A gift keeps the month of its credits, so their expiry, through the exchange at the mint (R13).
+This and Q12 and Q13 apply when Q3 is answered B.
 Payments take the oldest credits first (R3).
 
 - **A. The newest.** The contact receives credits that expire latest; the giver keeps the credits that expire first.

@@ -15,7 +15,6 @@
   16 Dec 2026, plan page.
 - **D6 (Q5).** Credits are sold in packs of $5, $10, $20 and $50. 16 Dec 2026, plan page.
 - **D7 (Q4).** Unused credits are not refunded. 16 Dec 2026, plan page.
-- **D8 (Q3).** A user sends credits to a contact as a gift in their chat. 16 Dec 2026, plan page.
 - **D9 (Q2).** Credits are kept only in the chat database; its export and migration preserve them.
   16 Dec 2026, plan page.
 - **D14 (Q7).** All profiles of an app share one balance; the history lists the payments of every profile,
@@ -42,6 +41,8 @@
   17 Dec 2026, plan page.
 
 ## Gifts
+
+Gifts are built once Q3 is answered.
 
 - **D18 (Q11).** A gift takes the giver's newest credits. 17 Dec 2026, plan page.
 - **D19 (Q12).** A gift holds up to the giver's whole balance; a gift larger than one message
