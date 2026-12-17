@@ -1,7 +1,7 @@
 # Questions
 
-Open: Q3, Q17, Q20 to Q26, Q28 and Q29. Each answered question is a decision in [2-decisions.md](2-decisions.md).
-Q17, Q20, Q21, Q24 to Q26, Q28 and Q29 were found in the reviews of the plan,
+Open: Q3, Q17, Q20 to Q26 and Q28 to Q31. Each answered question is a decision in [2-decisions.md](2-decisions.md).
+Q17, Q20, Q21, Q24 to Q26 and Q28 to Q31 were found in the reviews of the plan,
 Q22 and Q23 in the design of the TEE header (D22); the plan follows their recommendations until they are answered.
 
 ## Q3. May users send credits to each other?
@@ -120,5 +120,29 @@ or the app is not running (3-spec.md §2.5).
 
 - **A. "Pending", with "Pay now".** The request shows "Pending"; "Pay now" sends the waiting payment at once.
 - **B. Pay until it is sent.** The request shows Pay, as without automatic payment, until the payment is sent.
+
+Recommendation: A.
+
+## Q30. A credit that the mint or a service saw without accepting it
+
+A service answers `RRNotRequested` for a credit that it does not redeem (3-spec.md §1.5, §2.6),
+and the mint answers each batch of a return, which it may refuse (§2.7).
+
+- **A. Spent only to the same party.** A credit that a service did not accept pays only that contact's later requests;
+  a return opens with the mint before any credit is sent, and credits sent in a return are not spent again.
+- **B. Lost.** Such a credit is not spent again: $1 for each.
+- **C. Held for any payment.** Such a credit returns to the balance and pays any service.
+
+Recommendation: A.
+
+## Q31. The quarter of a store purchase's credits
+
+A store purchase's credits take the quarter in which the app hands its receipt to the mint (R2, 3-spec.md §2.4);
+the app accepts a quarter within 24 hours of the hand-over (R4).
+
+- **A. The quarter of the hand-over.** A receipt handed over days after the store's payment, in the next quarter,
+  gives credits of that quarter.
+- **B. The quarter of the store's purchase date.** The mint reads the date from the verified receipt,
+  and the app's window for the quarter follows that date.
 
 Recommendation: A.
