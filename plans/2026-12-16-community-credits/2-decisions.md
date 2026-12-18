@@ -62,6 +62,14 @@
 - **D33 (Q20).** A service may use a contact address or a business address.
   In a business chat, any member on the customer's side may pay a request, and one payment settles it.
   18 Dec 2026, conversation.
+- **D38 (Q25).** A code's credits take the quarter in which its payment settled; the code is redeemed
+  by the end of the next quarter, and the 14 days of a return count from the payment. 18 Dec 2026, conversation.
+- **D39 (Q31).** A store purchase's credits take the quarter in which the app hands its receipt to the mint.
+  18 Dec 2026, conversation.
+- **D40 (Q34).** The mint accepts the credits of a return until the end of the 14 days from the payment.
+  18 Dec 2026, conversation.
+- **D41 (Q37).** Credit invoices are paid to the badges' payment accounts, as a new invoice kind.
+  18 Dec 2026, conversation.
 
 ## Gifts
 
@@ -87,6 +95,8 @@ Gifts are built once Q3 is answered.
   18 Dec 2026, conversation.
 - **D36 (Q23).** The header shows "✓ TEE verified"; a tap on it opens a sheet that explains what the verification
   means and names the release. 18 Dec 2026, conversation.
+- **D42 (Q26).** The bot runs on hosts whose SEV-SNP reports are signed by a VCEK, from an image that the bot's
+  release statement measures; a report signed by a VLEK is refused. 18 Dec 2026, conversation.
 
 ## The plan's text
 
