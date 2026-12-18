@@ -636,7 +636,7 @@ stateDiagram-v2
   `sent` credits are shown as pending, and `returning` credits as being returned.
 - A credit that a service answered `RRNotRequested`, or that was in a return batch answered `bad_request`,
   was seen by a service or by the mint without being spent. It is `held` again and pays any request
-  as it is, without an exchange (D29); part 1 states what SimpleX Chat Ltd can link through it (R4, threat model).
+  as it is, without an exchange (D29); part 1's threat model covers it (D37).
   A credit refused for itself (spent before, expired, a bad signature) is `refused`,
   and the app shows "Contact support" for one refused in a return.
 - The credits worker marks a `sent` credit `unconfirmed` at `creditAcceptedUntil` of its quarter (§6),
@@ -646,7 +646,8 @@ stateDiagram-v2
 - An offered credit is a credit of a received gift.
 - Step 6: an exchange answers `RRRedeemed` for a credit it spends: the credit becomes `exchanged`,
   and a new held credit of the same key quarter is added.
-  `RRAlreadySpent` makes a gifted credit `given` and an offered credit `refused`.
+  `RRAlreadySpent` makes a gifted credit `given` and an offered credit `refused`;
+  `RRKeyExpired` and `RRBadSignature` make either `refused`.
 - Step 6: a gift between two profiles of one app carries credits already in its one wallet (D14),
   whose `message` is unique in `credits` (§5.2). The recipient's app finds them there: it shows the gift item,
   writes no offered row, and Accept, Decline or Withdraw makes the gifted credits `held` again without an exchange.
@@ -800,8 +801,10 @@ stateDiagram-v2
   also for a complete purchase; any other batch is answered `bad_request`.
 - Step 6: an exchange is a purchase without `payment_id` and `credit_code_id`, complete at its first request;
   its credits are the gifted credits that it spends, and its blinded messages are signed with the key
-  of their quarter, which may be up to four quarters old (R2). While `open_returns_until` is set, a new spend
-  of an exchange is answered `RRKeyExpired`, as of a redemption (§2.7).
+  of their quarter, which may be up to four quarters old (R2). An exchange keeps the number of credits,
+  so the mint answers it as before while `open_returns_until` is set, and the new credits of a gift accepted,
+  declined or withdrawn then are held and returned with the others (§2.7);
+  after `open_returns_until` passes, a new spend of an exchange is answered `RRKeyExpired`.
 - A spend is a row of `credit_spends`; a second spend of one message is refused by its primary key.
   Each credit of a redemption, a return or, in step 6, an exchange is answered by the first rule that holds:
 
@@ -1065,18 +1068,18 @@ stateDiagram-v2
 - A return without a purchase, of the held credits not expired, is signed by a new key
   and names `RDCryptoAddress`. The mint opens it only while its configuration opens such returns
   (`[credits] open_returns_until`, §6): when SimpleX Chat Ltd stops accepting credits before they expire.
-  While `open_returns_until` is set, the mint answers a new spend of a redemption or, in step 6, an exchange
-  `RRKeyExpired`, and a repeat from its spends (§2.4), so held credits stay returnable.
+  While `open_returns_until` is set, the mint answers a new spend of a redemption `RRKeyExpired`,
+  and a repeat from its spends (§2.4), so held credits stay returnable; exchanges of step 6 continue
+  until it passes (§2.4).
   The app learns it from `STCCreditsStatus` (§4.2), asked by the credits worker once a day while the app holds
   held credits, shows Return all credits with the date (R18, F8), and pays no service while it is set:
   every service's payability is `SPCreditsClosed` (§1.5). A credit that a service's redemption got back
   as `RRKeyExpired` before the app learned it is `held` again, not refused, as its quarter is still accepted (§1.5).
 - After `open_returns_until` passes, `STCCreditsStatus` keeps naming it, as the mint accepts no new spend
-  of a redemption then either: the app keeps every service `SPCreditsClosed` and shows that returns closed
-  on that date.
-- Return all credits sends the held credits of the app in batches under one key and one refund address,
-  so the mint links the chats where those credits were seen without being spent (D29) to that address;
-  part 1 states it (D37).
+  of a redemption or an exchange then either: the app keeps every service `SPCreditsClosed`
+  and shows that returns closed on that date.
+- Return all credits sends the held credits of the app in batches under one key and one refund address (R18);
+  part 1's threat model covers it (D37).
 - The mint spends each returned credit as a redemption spends it, with the return's key as `spent_by`,
   records the return with its destination, makes it `recorded` at its first spend,
   and answers each credit as in a redemption.
@@ -2335,7 +2338,8 @@ Step 7:
 - `StoreService.Orders` (Orders.hs:203, 280): a credit code written paid with its quarter, payment and expiry (§5.1).
 - `StoreService.Config`: a `[credits]` section with `keys_file`, the quarterly private keys, `redeemer_keys`
   and `open_returns_until`, a time, unset unless SimpleX Chat Ltd stops accepting credits;
-  while it is set, new spends of redemptions are answered `RRKeyExpired` (§2.7).
+  while it is set, new spends of redemptions are answered `RRKeyExpired` (§2.7), and in step 6,
+  once it passed, new spends of exchanges (§2.4).
 - `StoreService.Store.Invoices`, `StoreService.Web.Http`, `StoreService.Poller`: the invoice kind `credits`
   on the badges' payment accounts (§5.1, D41).
   Startup refuses a key file without the previous, the current and the next quarter, or with a key whose public part
@@ -2559,7 +2563,9 @@ R13   on Accept, a gift's credits are exchanged for credits of their key quarter
       RRAlreadySpent and the others are obtained; a repeated exchange is answered from the stored rows;
       an exchange that holds one message twice is answered bad_request;
       without Accept, the recipient's app makes no request to the mint; a gifted credit of quarter c − 4
-      is exchanged, and the mint's startup refuses a key file without the private keys of quarters c − 4 to c + 1
+      is exchanged, and the mint's startup refuses a key file without the private keys of quarters c − 4 to c + 1;
+      while open_returns_until is set, an Accept's exchange is answered as before and its new credits are returned
+      by Return all credits; after it passed, a new exchange spend is answered RRKeyExpired, its credits refused
 R14   APISendGift takes the newest held credits, up to all of them; a gift of 60 credits is sent as x.gift of 25
       and two x.gift.part, and the recipient's item is offered after the third; a gift to a contact
       without version 25 is refused; a gift between two profiles of one app shows both items, and Accept,
