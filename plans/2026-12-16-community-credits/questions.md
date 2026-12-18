@@ -32,8 +32,9 @@ The mint accepts the credits of a return until the end of the 14 days from the p
 The app sends no new batch in the last hour before that end, and sends a batch again after a transient error
 or a restart (3-spec.md §2.7).
 
-- **A. One more day for a batch first sent before the end.** The mint accepts the new spends of such a batch
-  until a day after the end, so a batch cut by a network loss or a suspension of the app completes.
+- **A. One more day for a batch first sent before the end.** The mint accepts a return's new spends
+  until a day after the end; as the app sends no new batch in the last hour, only a batch numbered before the end
+  is sent then, and a batch cut by a network loss or a suspension of the app completes.
 - **B. Exactly the end of the 14 days.** A batch repeated after the end is refused, and its credits stay
   in the balance.
 
