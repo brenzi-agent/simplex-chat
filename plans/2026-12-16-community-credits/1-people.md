@@ -94,7 +94,9 @@ gift in a chat, TEE detail sheet with its explanation](images/1-01-screens.png)
   Credits the app could not send by the end of the 14 days stay in the balance (D40).
   A store purchase shows the store's refund page instead.
 - **F7, TEE header (U9):** the service's chat opens → "✓ TEE verified" → a tap → the detail sheet.
-  After the connection's security code changes, the release statement's validity ends, or "Check again":
+  The app asks the bot for new evidence before a day passes, and the header stays verified meanwhile (D45).
+  After the connection's security code changes, the release statement's validity ends, a day passes
+  without new evidence, or "Check again":
   "Checking…" → the bot sends new evidence for a new random challenge → "✓ TEE verified", or "TEE not verified".
   While the header is checking or not verified, Pay is disabled and the request shows the header's state;
   automatic payments wait while it is checking, for up to a day (D35).
@@ -130,23 +132,23 @@ gift in a chat, TEE detail sheet with its explanation](images/1-01-screens.png)
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
 | R16 | All profiles of the app share one balance; the history lists the purchases, payments and gifts (Q3) of every profile, hidden profiles included, labelled "Hidden profile" without their names (D30), and is filtered by profile. | U4 |
-| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives in the same currency (D27); the mint accepts them until the end of those 14 days, and credits the app has not sent by then stay in the balance (D40); a store purchase is refunded by its store. | U8 |
+| R17 | The unspent credits of a purchase on the web page are returned within 14 days of its payment, once, and refunded to the card that paid, or, for a payment in Bitcoin or Monero, to an address the user gives in the same currency (D27); the mint accepts them until the end of those 14 days, and for one more day those of a batch first sent before that end (D44); credits the app has not sent by then stay in the balance (D40); a store purchase is refunded by its store. | U8 |
 | R18 | When SimpleX Chat Ltd stops accepting credits before they expire, services are no longer paid with them and the app disables Pay, the app shows the date until which they are returned, and the credits in the balance are returned until that date and refunded to an address the user gives. | U8 |
 | R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt with the date to redeem the code by; Buy credits in the apps shows the expiry date. | U1, U5 |
-| R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release and the provider releases that the bot accepted (D24). | U9 |
-| R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (D34). | U9 |
+| R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release, the provider releases that the bot accepted (D24) and the service key that the service's certificate names (D45). | U9 |
+| R21 | A new security code of the connection, the end of a release statement's validity, a day since the last verified evidence (D45), or "Check again" returns the header to "Checking…" until the bot sends new evidence; the app asks for new evidence before that day ends; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (D34). | U9 |
 | R22 | A service any of whose certificates states that it sends TEE evidence, or that has sent verified evidence, is paid only while its header is verified: Pay is enabled only then, and automatic payments wait while the header is checking, for up to a day (D35). An app without the TEE check pays no service any of whose certificates states that it sends evidence (D43). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
 | R24 | The app opens a return with the mint before it sends any credit. A credit that a service did not redeem, or that was in a return batch the mint refused, is kept in the balance and pays any service as it is (D29). | U2, U8 |
 | R26 | In a business chat, one payment settles a request: the service tells the chat that the request is paid, and a credit that another member's device sent for it is kept in that device's balance and pays any service as it is (D33, D29). | U10 |
-| R27 | A service's certificate is valid for at most 90 days; the service renews it, and a service whose certificates have all expired is not paid until a new one arrives with its profile (Q41). | U2 |
+| R27 | A certificate of a service that sends no TEE evidence is valid for at most 90 days; the service renews it, and a service whose certificates have all expired is not paid until a new one arrives with its profile. A certificate of a service that sends TEE evidence has no end date: its service key is generated inside the TEE and never leaves it, and the service is paid only while evidence of the last 24 hours over the chat's connection names that key; the app asks for new evidence before a day passes (D45). | U2, U9 |
 
 What each party learns:
 
 | Party | Learns | Cannot learn |
 |---|---|---|
 | SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed, their quarter and the time of the purchase; for a return, the number of credits returned and the refund's destination | Which spends a purchase funded, from the credits' signatures (R4) |
-| A SimpleX service, such as the AI chatbot | Its contact's payments as they arrive, with their credits, quarters and times; in a business chat, which member's device paid | The contact's purchases and balance; its other payments, beyond the next spend of a credit that the service did not redeem, which the mint's records show (D29) |
+| A SimpleX service, such as the AI chatbot | Its contact's payments as they arrive, with their credits, quarters and times; in a business chat, which member's device paid; for a TEE service, when each device asks for new evidence, about once a day (D45) | The contact's purchases and balance; its other payments, beyond the next spend of a credit that the service did not redeem, which the mint's records show (D29) |
 | SimpleX Chat Ltd, from the daily question whether returns are open | That an app with credits asks | Which app, purchase, return or profile asks: the request is unsigned and sent through SMP servers (R8, R18) |
 | SimpleX Chat Ltd, as redeemer | A credit, its quarter, the service it paid and the time of its redemption or exchange; for a credit seen earlier without being spent, by a service that did not redeem it or in a refused return batch, the chat or the return where it was seen (D29) | Which payment it came from, from its signature (R4); who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
@@ -166,14 +168,14 @@ What each party cannot do, and what it can still do (D37):
 | The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7) | See each payment of its contacts with its time; with SimpleX Chat Ltd's mint and other services, find where a credit that it did not redeem is spent next (D29); take a payment and not serve the request |
 | A contact presenting another service's profile | Receive a payment: the app pays only a contact whose certificate names the short link the user connected through (D13, D17) | — |
 | A member of a business chat presenting the service's profile, or relaying its messages | Receive a payment: the app pays only the member whose proof, signed by the certificate's service key, binds this device's own connection with it, for a request received on that connection (D33) | — |
-| A holder of a stolen SimpleX authority key or service key | Use a stolen service key after its certificates expire, at most 90 days after they were issued (R27, Q41) | Certify or present an impostor service and receive payments: with an authority key, until an app release replaces it; with a service key, until its certificates expire |
+| A holder of a stolen SimpleX authority key or service key | Use the stolen key of a service that sends no TEE evidence after its certificates expire, at most 90 days after they were issued (R27); be paid with the key of a TEE service outside its TEE, as the app pays only while evidence of the last 24 hours binds that key to an attested release and to the chat's connection (D45) | Certify or present an impostor service and receive payments: with an authority key, until an app release replaces it; with the key of a service that sends no TEE evidence, until its certificates expire; with any service key, redeem at the mint the credits it holds, until the mint stops listing the key |
 | A contact, as giver or recipient (Q3) | Follow the recipient's spending after the exchange (R13); request a payment (D13) | As giver, spend the gifted credits before the recipient accepts them; as recipient, learn the quarters in which the giver bought them |
 | A buyer | Spend a credit twice (R5); return a spent credit (R17); fund two purchases with one store transaction or code; extend a credit's expiry by an exchange (R13, Q3) | — |
 | SMP servers and network observers | Read or attribute payments, gifts and requests to the mint (R8) | See the times and sizes of encrypted messages, as for any SimpleX message |
 | App stores and payment processors | See how the credits are spent | Know that an account bought credits, and when |
 | A person with the device or its export | Read credits from the database without its passphrase (D9) | Spend the credits of an open copy of the database; see from the history that hidden profiles made payments (D30) |
 | A quantum computer | Link a spent credit to its purchase by its signature (R4) | Forge credits of the key quarters still accepted, up to 15 months after their quarter began (D16) |
-| The host and the cloud of the AI chatbot's bot | Run an image that no release statement names, or one with debugging, and show "TEE verified" (R20) | Read the TEE's memory with physical access to the server's memory bus, as published attacks on SEV-SNP show; stop the bot |
+| The host and the cloud of the AI chatbot's bot | Run an image that no release statement names, or one with debugging, and show "TEE verified" (R20) | Read the TEE's memory with physical access to the server's memory bus, as published attacks on SEV-SNP show, and with the service key and the connections taken that way be paid in those chats until their last evidence is a day old (D45); stop the bot |
 | A holder of a stolen SimpleX release key | — | Sign a statement that names any image, and show "TEE verified" for it, until an app release replaces the key |
 | A contact presenting the evidence of another connection | Show "TEE verified": the report data binds the security code of this connection (R20) | — |
 | A contact presenting earlier evidence of this connection | Answer "Check again" with it: the report data binds the new challenge (R21) | — |
@@ -295,12 +297,13 @@ sequenceDiagram
   participant App
   participant Bot as AI chatbot's bot, in a SEV-SNP TEE
   participant FW as AMD SEV-SNP firmware
-  Bot->>Bot: the connection's security code, the app's challenge, the release, the provider releases it accepted
+  Bot->>Bot: the connection's security code, the app's challenge, the release, the provider releases, its service key
   Bot->>FW: report request with their hash as report data
   FW-->>Bot: report signed by the VCEK
-  Bot->>App: evidence: release statement, report, VCEK and ASK certificates, provider releases
-  App->>App: ARK, ASK, VCEK and report signatures, release statement, guest policy, report data
-  App->>App: header "✓ TEE verified", or "TEE not verified"
+  Bot->>App: evidence: release statement, report, VCEK and ASK certificates, provider releases, service key
+  App->>App: ARK, ASK, VCEK and report signatures, release statement, guest policy, report data, certificate's key
+  App->>App: header "✓ TEE verified" for 24 hours, or "TEE not verified"
+  Note over App,Bot: new evidence asked for before the 24 hours end (D45)
   Note over App,Bot: new security code, statement ended or Check again, "Checking…", evidence requested with a new challenge
 ```
 
@@ -313,7 +316,7 @@ stateDiagram-v2
   [*] --> Checking: connected, the certificate states TEE evidence
   [*] --> Verified: evidence verifies
   [*] --> NotVerified: evidence fails
-  Verified --> Checking: new security code, the release statement ends, or Check again
+  Verified --> Checking: new security code, the release statement ends, a day since the last evidence, or Check again
   Verified --> NotVerified: new evidence fails
   NotVerified --> Checking: Check again, evidence requested with a new challenge
   NotVerified --> Verified: new evidence verifies
@@ -384,6 +387,7 @@ newtype IssuedCredits = IssuedCredits [BlindSignature]
 ```
 
 A service's certificate in its profile, signed by a SimpleX authority key over its address, which it holds,
+with an end date unless the service sends TEE evidence (R27, D45),
 and its proof in a business chat, signed by the certificate's service key over one member connection,
 sent when the connection is made, after a re-sync, and when a device asks for it:
 
@@ -393,7 +397,7 @@ data ServiceCertificate = ServiceCertificate
   , link :: ShortLinkContact
   , teeEvidence :: Bool
   , serviceKey :: PublicKeyEd25519
-  , validUntil :: UTCTime
+  , validUntil :: Maybe UTCTime
   , signature :: Signature
   }
 
@@ -489,6 +493,7 @@ data TeeEvidence = TeeEvidence
   , vcek :: ByteString
   , ask :: ByteString
   , providers :: [ProviderRelease]
+  , serviceKey :: PublicKeyEd25519
   }
 
 data ReleaseStatement = ReleaseStatement
