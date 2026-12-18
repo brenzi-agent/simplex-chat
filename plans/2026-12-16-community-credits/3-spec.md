@@ -600,6 +600,7 @@ offered      credits.status = 'offered'       exchanged or refused, by the recip
 redeemed     credits.status = 'redeemed'      —
 returned     credits.status = 'returned'      —
 unconfirmed  credits.status = 'unconfirmed'   redeemed or refused, by a later x.pay.result (§1.5)
+                                              seen, by a later RRNotRequested, and so expired
 given        credits.status = 'given'         —
 exchanged    credits.status = 'exchanged'     —
 declined     credits.status = 'declined'      —
@@ -619,6 +620,7 @@ stateDiagram-v2
   sent --> unconfirmed: quarter's acceptance ended without a result
   unconfirmed --> redeemed: a later x.pay.result, RRRedeemed
   unconfirmed --> refused: a later x.pay.result, RRAlreadySpent, RRKeyExpired, RRBadSignature
+  unconfirmed --> seen: a later x.pay.result, RRNotRequested
   held --> expired: computed, one hour before the end
   held --> returning: return started, claimed atomically
   returning --> held: opening refused, or deadline passed before the send
@@ -2367,7 +2369,8 @@ R1    mint: a pack of N gives N signatures and total = N; MCPayRequest with amou
       is answered from the mint's rows; while returnsOpenUntil is set, no exchange is sent;
       an x.pay.result whose credits are all RRNotRequested deletes the payment, makes them seen, and leaves the item
       payable by Pay; an x.pay.result for a payment that is not pending or unconfirmed, or for credits of another
-      payment, changes nothing; an RRKeyExpired before the end of the credit's acceptance makes it seen, after it refused
+      payment, changes nothing; an RRKeyExpired makes a credit seen before the end of its acceptance,
+      and refused after that end
 R2    creditAcceptedUntil at quarter ends, the year's last among them; the wallet excludes credits in the last hour;
       the bot core answers RRKeyExpired for a credit received after creditAcceptedUntil; with the clock shifted,
       the mint answers a redemption first sent in the last hour and repeated after the end from its spends
