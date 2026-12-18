@@ -53,8 +53,8 @@
 - **D28 (Q35).** A service redeems each credit at the mint when it is paid,
   and the mint keeps the times of credit purchases, returns and spends as it keeps those of badges.
   18 Dec 2026, conversation.
-- **D29 (Q30).** A credit that a service did not redeem, or that the mint saw in a refused return,
-  returns to the balance and pays any service. 18 Dec 2026, conversation.
+- **D29 (Q30, Q39).** A credit that a service did not redeem, or that the mint saw in a refused return,
+  returns to the balance and pays any service as it is, without an exchange. 18 Dec 2026, conversation.
 - **D30 (Q33).** The shared history shows the entries of a hidden profile as "Hidden profile", without its name.
   18 Dec 2026, conversation.
 - **D31 (Q21).** All paid and pending payments to a service count toward its monthly limit. 18 Dec 2026, conversation.
@@ -97,6 +97,8 @@ Gifts are built once Q3 is answered.
   means and names the release. 18 Dec 2026, conversation.
 - **D42 (Q26).** The bot runs on hosts whose SEV-SNP reports are signed by a VCEK, from an image that the bot's
   release statement measures; a report signed by a VLEK is refused. 18 Dec 2026, conversation.
+- **D43 (Q40).** An app without the TEE check does not pay a service whose certificate states that it sends
+  TEE evidence. 18 Dec 2026, conversation.
 
 ## The plan's text
 
