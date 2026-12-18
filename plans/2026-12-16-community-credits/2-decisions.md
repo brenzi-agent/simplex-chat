@@ -87,8 +87,9 @@ Gifts are built once Q3 is answered.
 
 - **D24.** The app verifies the TEE of the AI chatbot's bot, bound to the security code of the user's connection;
   the bot verifies its AI providers inside its TEE. 16 Dec 2026, private AI evaluation page.
-- **D25.** The bot accepts the privatemode manifest that Edgeless Systems publishes; SimpleX Chat Ltd does not pin it.
-  16 Dec 2026, private AI evaluation page.
+- **D25.** SimpleX Chat Ltd pins the privatemode manifests and the Tinfoil releases that the bot accepts:
+  a signed release statement lists their hashes, the bot uses only those, and the app accepts evidence
+  only with those. 18 Dec 2026, conversation.
 - **D26.** Tinfoil is verified inside the bot's TEE. 16 Dec 2026, private AI evaluation page.
 - **D34 (Q24).** A service's certificate states whether the service sends TEE evidence;
   such a service shows "Checking…" and then "TEE not verified" until verified evidence arrives.
