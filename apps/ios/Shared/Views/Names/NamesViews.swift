@@ -5,7 +5,7 @@ private let nameTLD = ".simplex"
 
 private let ownedByOther = "owned_by_other"
 
-let namesTestBuild = false
+let namesTestBuild = true
 
 func namesPaidInBrowser() -> Bool {
     namesTestBuild || !BadgeStore.shared.servedByAppStore || badgeBrowserAllowed

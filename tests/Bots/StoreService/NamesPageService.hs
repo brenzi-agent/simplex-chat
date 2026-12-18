@@ -85,7 +85,8 @@ serveNamesPage dir controlPort =
     let cfg' = cfg {btcpay = Just (fbConfig pcBTCPay), stripe = Just (fsConfig pcStripe)}
         ListenerConfig {lHost, lBadgesPort} = listener cfg'
         pcWebhooks = "http://" <> T.unpack lHost <> ":" <> show lBadgesPort <> "/webhooks/"
-        args = ["--no-address", "-d", dir </> "db", "-s", unreachableSmpServer, "--smp-proxy", "always", "--smp-proxy-fallback", "no"]
+    smp_ <- lookupEnv "NAMES_PAGE_SMP_SERVER"
+    let args = maybe ["--no-address", "-d", dir </> "db", "-s", unreachableSmpServer, "--smp-proxy", "always", "--smp-proxy-fallback", "no"] (\smp -> ["-d", dir </> "db", "-s", smp]) smp_
     opts <- handleParseResult $ execParserPure defaultPrefs (info (storeServiceOpts dir "db") mempty) args
     setLogLevel (serviceLogLevel cfg')
     env <- newServiceState

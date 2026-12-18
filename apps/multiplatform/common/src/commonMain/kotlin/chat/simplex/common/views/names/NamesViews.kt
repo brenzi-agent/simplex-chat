@@ -67,7 +67,7 @@ private const val nameTLD = ".simplex"
 
 private const val ownedByOther = "owned_by_other"
 
-const val namesTestBuild = false
+const val namesTestBuild = true
 
 fun showGetSimplexName(rhId: Long?, user: User, opens: NameOpens = NameOpens.Address, label: String = "") {
   val depth = ModalManager.start.openModalCount()
