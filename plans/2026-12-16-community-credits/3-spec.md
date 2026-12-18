@@ -1,6 +1,6 @@
 # SimpleX Community Credits v1: specification
 
-Written after the approval of part 1, within decisions D1 to D43.
+Written after the approval of part 1, within decisions D1 to D45.
 D22, the chat header that shows a service's TEE, is step 7 of the order of work (§1.6, §2.8, §3.5).
 References are to simplex-chat master `abe69fd8d` and simplexmq `ab2e289de`, the tag in cabal.project:33.
 Open matters are in [questions.md](questions.md).
@@ -84,7 +84,7 @@ data ServiceCertificate = ServiceCertificate
     link :: ShortLinkContact,
     teeEvidence :: Bool,
     serviceKey :: C.PublicKeyEd25519,
-    validUntil :: UTCTime,
+    validUntil :: Maybe UTCTime,
     signature :: C.Signature 'C.Ed25519
   }
 
@@ -95,18 +95,27 @@ serviceAuthorityKeys :: Map Int C.PublicKeyEd25519
   its default is SimpleX Chat Ltd's authority keys, compiled in `Simplex.Chat.Credits.Keys`.
 - `link` is the service's short address link, `CSLContact _ ct srv linkKey` (simplexmq Agent/Protocol.hs:1622),
   as `service certify` reads it (§4.5): a contact address or a business address.
-- The signature covers `strEncode (Str "simplex_service_v1", link, teeEvidence, serviceKey, validUntil)`,
-  so the certificate names its address in every chat, a business chat included, where the device that verifies it
-  never holds the address's link (§1.3, business chats).
-- A certificate verifies only while the app's clock is before its `validUntil` (Q41): the authority certifies
-  a service for at most 90 days (`service certify --days`, §4.5), and the service sets a new certificate
-  by `APISetUserServiceCerts` at least 30 days before the old one ends, which reaches its contacts
-  with its next profile update. A service key that stops being trusted is certified no more,
+- The signature covers `strEncode (Str "simplex_service_v1", link, teeEvidence, serviceKey)`, followed by
+  `" " <> strEncode t` when `validUntil` is `Just t`, so the certificate names its address in every chat,
+  a business chat included, where the device that verifies it never holds the address's link (§1.3, business chats).
+- A certificate without `teeEvidence` has `validUntil` and verifies only while the app's clock is before it (R27):
+  the authority certifies such a service for at most 90 days (`service certify --days`, §4.5), and the service
+  sets a new certificate by `APISetUserServiceCerts` at least 30 days before the old one ends, which reaches
+  its contacts with its next profile update. A service key that stops being trusted is certified no more,
   and its certificates end within 90 days.
+- A certificate with `teeEvidence` has no `validUntil` (D45): it verifies by its signature, and its service is paid
+  only while the TEE evidence of the last 24 hours over that chat's connection verifies and names the certificate's
+  `serviceKey` (§1.6, §2.8). The authority signs such a certificate once for each service key, offline;
+  a certificate with `teeEvidence` and `validUntil` fails, as one without `teeEvidence` and without it.
 - A certificate in JSON takes about 430 bytes: the link of up to about 200 characters, the key and the signature
   in base64, the time, and the index and the flag.
 - `serviceKey` is the public key of the service's redeemer key (§4.4), listed in the mint's `[credits] redeemer_keys`:
   one key signs the service's redemptions and its proofs in business chats (§1.3, business chats).
+- The service key of a service with `teeEvidence` is generated inside its TEE and never leaves it:
+  the bot's code sets it in the bot core by `APISetCreditRedeemerKey` (§4.4), both running in the TEE,
+  and its TEE evidence binds it (§1.6). A new release of the bot receives the key only from a running release
+  whose evidence verifies, which is the chatbot's work; a service key generated anew is certified anew,
+  and the mint's `redeemer_keys` list it (§6).
 - `teeEvidence` states that the service sends TEE evidence (step 7, D34): the header of a contact
   whose verified certificate states it is shown without evidence as "Checking…" and then "TEE not verified" (§2.8).
   Step 3 signs and verifies the field; step 7 reads it.
@@ -424,7 +433,8 @@ data TeeEvidence = TeeEvidence
     report :: SnpReport,
     vcek :: SignedCertificate,
     ask :: SignedCertificate,
-    providers :: [ProviderRelease]
+    providers :: [ProviderRelease],
+    serviceKey :: C.PublicKeyEd25519
   }
 
 data ReleaseStatement = ReleaseStatement
@@ -457,6 +467,7 @@ data VerifiedTee = VerifiedTee
     measurement :: SnpMeasurement,
     reportedTcb :: TcbVersion,
     providers :: [ProviderRelease],
+    serviceKey :: C.PublicKeyEd25519,
     codeAD :: ByteString,
     validUntil :: UTCTime
   }
@@ -489,20 +500,26 @@ data TeeFailure
   | TFMeasurement
   | TFTcbBelowMinimum
   | TFReportData
+  | TFServiceKey
   | TFNoEvidence
 
 verifySnpReport :: TeeRoots -> SnpReport -> SignedCertificate -> SignedCertificate -> Either TeeFailure SnpVerified
-verifyTeeEvidence :: TeeRoots -> UTCTime -> ByteString -> ByteString -> TeeEvidence -> Either TeeFailure VerifiedTee
-teeReportData :: ByteString -> ByteString -> Text -> [ProviderRelease] -> ByteString
+verifyTeeEvidence :: TeeRoots -> UTCTime -> ByteString -> ByteString -> [C.PublicKeyEd25519] -> TeeEvidence
+                  -> Either TeeFailure VerifiedTee
+teeReportData :: ByteString -> ByteString -> Text -> [ProviderRelease] -> C.PublicKeyEd25519 -> ByteString
 ```
 
-- `teeReportData codeAD challenge releaseId providers` is
-  `C.sha512Hash ("SimpleXTeeReport" <> smpEncode (codeAD, challenge, encodeUtf8 releaseId) <> smpEncodeList providers)`,
-  64 bytes, the report's REPORT_DATA; `ProviderRelease` is encoded as `(encodeUtf8 provider, digest)`.
+- `teeReportData codeAD challenge releaseId providers serviceKey` is
+  `C.sha512Hash ("SimpleXTeeReport" <> smpEncode (codeAD, challenge, encodeUtf8 releaseId) <> smpEncodeList providers
+  <> smpEncode serviceKey)`, 64 bytes, the report's REPORT_DATA; `ProviderRelease` is encoded as
+  `(encodeUtf8 provider, digest)`. The service key in the report data binds the key to the attested release (D45).
+- `verifyTeeEvidence`'s list of keys is the `serviceKey`s of the contact's verified certificates with `teeEvidence`
+  (§1.3); the evidence's `serviceKey` must be one of them (`TFServiceKey`). The bot core checks its own evidence
+  against the key it holds (§4.4).
 - `challenge` is the 32 random bytes of the app's last `x.tee.request` (§2.8), or empty for evidence that the bot sends
   when the contact connects.
 - `verifySnpReport` checks AMD's part (the rows of the table below up to the report's signature),
-  and `verifyTeeEvidence roots now codeAD challenge evidence` calls it and checks SimpleX's part;
+  and `verifyTeeEvidence roots now codeAD challenge serviceKeys evidence` calls it and checks SimpleX's part;
   the real reports and VCEKs of R20 are checked by `verifySnpReport`.
 - `codeAD` is the `codeAD` of `getConnectionVerifyCodes` (simplexmq Agent.hs:706-708, 3144-3148): the SHA-256
   of the ratchet's associated data (`ratchetVerifyCodes`, AgentStore.hs:1509-1510, read at simplexmq 5d807a0b).
@@ -519,8 +536,8 @@ teeReportData :: ByteString -> ByteString -> Text -> [ProviderRelease] -> ByteSt
   69d063b45344d26a, 4c6598d19c18719c and 1f084161a44bb6d9).
 - `TeeFailure` is encoded by `enumJSON` with `dropPrefix "TF"`.
 
-`verifyTeeEvidence roots now codeAD challenge evidence` checks, in this order, and answers the first failure;
-the rows up to the report's signature are `verifySnpReport`:
+`verifyTeeEvidence roots now codeAD challenge serviceKeys evidence` checks, in this order,
+and answers the first failure; the rows up to the report's signature are `verifySnpReport`:
 
 ```
 check                                                         failure
@@ -544,6 +561,8 @@ now < validUntil                                              TFReleaseExpired
 MEASUREMENT (0x90, 48 bytes) in measurements                  TFMeasurement
 the product in minTcb, each SPL of REPORTED_TCB >= its SPL    TFTcbBelowMinimum
 REPORT_DATA (0x50, 64 bytes) = teeReportData codeAD challenge TFReportData
+  releaseId providers serviceKey, all of the evidence
+serviceKey in serviceKeys                                     TFServiceKey
 ```
 
 - The report's signature is R at 0x2A0 and S at 0x2E8, 72 bytes each, little-endian integers.
@@ -1059,7 +1078,7 @@ stateDiagram-v2
 - The app sends no new batch later than one hour before the deadline. A credit without a batch number by then
   is `held` again, as the mint has not seen it. A batch with a number, sent or not, is sent again after
   a transient error and after a restart, also after the deadline, and the mint accepts its new spends
-  until a day after the deadline (Q42). These rules apply alike to a return without a purchase.
+  until a day after the deadline (D44). These rules apply alike to a return without a purchase.
 - A batch answered `bad_request` makes its credits `held` again (D29): they stay in the balance and pay
   any request as they are (§2.1); a credit answered `RRAlreadySpent`, `RRKeyExpired` or `RRBadSignature`
   is `refused`, and the app shows "Contact support" with the return's reference.
@@ -1108,8 +1127,9 @@ no row, a verified certificate with teeEvidence (D34), the connection made      
 code_ad ≠ the current codeAD                                                      checking, and x.tee.request is sent
 failure set                                                                       not verified, the failure
 release_id null: no verified evidence stored                                      checking, and x.tee.request is sent
-valid_until ≤ now                                                                 checking, and x.tee.request is sent
-release_id set, code_ad = the current codeAD and valid_until > now                verified
+valid_until ≤ now, or verified_at 24 hours ago or more (D45)                      checking, and x.tee.request is sent
+release_id set, code_ad = the current codeAD, valid_until > now,                  verified
+  and verified_at less than 24 hours ago
 ```
 
 The rules cover every row: a row without verified evidence and without an outstanding request, as a request
@@ -1122,7 +1142,7 @@ stateDiagram-v2
   [*] --> Checking: connection made, certificate states teeEvidence, x.tee.request sent
   [*] --> Verified: x.tee.evidence verifies
   [*] --> NotVerified: x.tee.evidence fails
-  Verified --> Checking: new codeAD, valid_until passed, or Check again, x.tee.request sent
+  Verified --> Checking: new codeAD, valid_until passed, 24 hours since verified_at, or Check again, x.tee.request sent
   Verified --> NotVerified: x.tee.evidence fails
   Checking --> Checking: x.tee.evidence of another challenge, changes nothing
   Checking --> Verified: x.tee.evidence verifies
@@ -1139,21 +1159,23 @@ stateDiagram-v2
 - While a request is outstanding, the credits worker sends `x.tee.request` again with the same challenge once an hour,
   up to 24 hours from `requested_at`, so a request that the bot lost, as at a restart of the bot, is answered
   by the next one; the bot core keeps no challenge, and its code answers each request it receives.
-- While the header is verified, the credits worker sends a request at a random time within the 24 hours
-  before `valid_until`, so the evidence of a new statement arrives before the old one ends,
-  and the requests of the bot's contacts spread over a day. Such a request writes its challenge
-  and `refreshed_at`, not `requested_at`, so the header stays verified; its evidence is verified with the challenge
-  and clears both; without an answer, the rule of `valid_until` applies at that time.
+- While the header is verified, the credits worker sends a request at a random time within the 4 hours
+  before the earlier of `verified_at` + 24 hours (D45) and `valid_until`, so new evidence arrives before
+  the header's day or the statement ends, and the requests of the bot's contacts spread over those hours.
+  Such a request writes its challenge and `refreshed_at`, not `requested_at`, so the header stays verified;
+  its evidence is verified with the challenge and clears both; without an answer, the rule of `verified_at`
+  or of `valid_until` applies at that time. The bot answers each contact about once a day.
 - Received evidence is matched first: the app reads REPORT_DATA (0x50, 64 bytes) of its report and compares it with
   `teeReportData` of the current `codeAD`, the row's `challenge` while it is set (an empty challenge otherwise),
-  and the evidence's release id and providers. Evidence that differs is ignored and changes nothing:
+  and the evidence's release id, providers and service key. Evidence that differs is ignored and changes nothing:
   the row, its failure and the request stay. Evidence of an earlier challenge, the bot's evidence of the connection
   that crosses the app's first request, a repeated answer to a challenge already answered, and stale evidence
   that arrives after a suspension end this way, before any other check, so an answer to an earlier request
   cannot clear the outstanding one.
-- Matched evidence is then verified by `verifyTeeEvidence` with the same challenge, and clears `requested_at`,
-  `refreshed_at` and `challenge` and replaces the row: a verified one writes its details (`release_id`
-  and the rest) and its `codeAD`, and clears `failure`; a failed one keeps the last verified details,
+- Matched evidence is then verified by `verifyTeeEvidence` with the same challenge and the service keys
+  of the contact's verified certificates with `teeEvidence`, and clears `requested_at`,
+  `refreshed_at` and `challenge` and replaces the row: a verified one writes its details (`release_id`, `service_key`
+  and the rest), its `codeAD` and `verified_at`, and clears `failure`; a failed one keeps the last verified details,
   sets `failure` and writes the `codeAD` that it was checked against, so the rule of a new `codeAD`
   does not apply to it and the header reads not verified. Only verified evidence writes `release_id`.
 - A product absent from `minTcb` fails with `TFTcbBelowMinimum`.
@@ -1169,8 +1191,9 @@ stateDiagram-v2
   An `RSOk` without a new ratchet, after `RSAllowed`, leaves `codeAD` and the row unchanged and sends nothing.
   The phases before `RSOk`, which also emit `CEvtContactRatchetSync` (Subscriber.hs:719-743), send nothing.
   The bot core sends nothing at a re-sync: it answers the app's request.
-- D35: a contact or member any of whose verified certificates states `teeEvidence`, or that has verified evidence
-  stored, is payable only while its header is verified; a certificate of an earlier address without `teeEvidence`
+- D35, D45: a contact or member any of whose verified certificates states `teeEvidence`, or that has verified evidence
+  stored, is payable only while its header is verified, so while evidence of the last 24 hours over this connection
+  verifies and names the certificate's service key; a certificate of an earlier address without `teeEvidence`
   does not lift it. While it is checking or not verified, its payability is
   `SPTeeNotVerified` (§1.5): Pay is disabled, `APIPayRequest` answers a command error, and automatic payments
   wait in the worker (§2.5) while it is checking, for up to 24 hours from their request item;
@@ -1346,19 +1369,21 @@ sequenceDiagram
   App->>Core: x.tee.request {challenge}, or the contact connected
   Core->>Code: CEvtTeeEvidenceRequested {challenge}, or the contact's connection event with an empty challenge
   Code->>Core: APIGetTeeReportData {contactId, challenge, releaseId, providers}
-  Core-->>Code: CRTeeReportData, 64 bytes from the connection's codeAD and the challenge
+  Core-->>Code: CRTeeReportData, 64 bytes from the connection's codeAD, the challenge and the core's service key
   Code->>FW: extended report request with that report data
   FW-->>Code: report, VCEK and ASK
   Code->>Core: APISendTeeEvidence {contactId, challenge, evidence}
   Core->>Core: verifyTeeEvidence with its own codeAD and the challenge, refuses evidence that fails
   Core->>App: x.tee.evidence
-  App->>App: verifyTeeEvidence with its codeAD and the row's challenge, chat_tee row, CEvtContactTeeUpdated
+  App->>App: verifyTeeEvidence with its codeAD, the row's challenge and the certificates' service keys, chat_tee row
+  App->>App: CEvtContactTeeUpdated, payable for 24 hours from verified_at (D45), renewed before then
 ```
 
 - The bot's code obtains the report, the VCEK and the ASK from the guest's SEV-SNP device
   (an extended report holds the host's certificates); the chatbot's image, its measured boot
   and its release statements are the chatbot's work, outside this plan.
-- The bot core checks the evidence with the same function before it sends it.
+- The bot core checks the evidence with the same function before it sends it, with its own service key:
+  the public key of the redeemer key that the bot's code set (§4.4), which the report data binds (D45).
 - The host's reports are signed by a VCEK (D42); a report signed by a VLEK fails with `TFSigningKey`.
 
 ## 4. Protocol and API
@@ -1380,7 +1405,8 @@ sequenceDiagram
   which becomes the new `currentChatVersion`: 24 when step 3 is not yet merged, and step 3 then takes 25.
   The events `x.tee.evidence {evidence}` and `x.tee.request {challenge}` are sent only to a contact whose version range
   includes it, and the documents list both. The evidence is JSON: the release statement with its signature,
-  the report, the VCEK and the ASK in base64, and the provider releases; `challenge` is 32 bytes in base64.
+  the report, the VCEK and the ASK in base64, the provider releases and the service key;
+  `challenge` is 32 bytes in base64.
 
 ### 4.2 Store service protocol
 
@@ -1754,8 +1780,10 @@ CEvtTeeEvidenceRequested {user, contact, challenge :: ByteString}
   translated with the app.
 - `APIRequestContactTee` sends `x.tee.request` with a new challenge and sets `requested_at`;
   "Check again" of the detail sheet sends it.
+- `APIGetTeeReportData` computes `teeReportData` with the public key of the core's redeemer key (§1.6, D45),
+  and answers a command error when the core holds none.
 - `APISendTeeEvidence` refuses evidence that `verifyTeeEvidence` fails
-  with the contact's own `codeAD` and the challenge.
+  with the contact's own `codeAD`, the challenge and the public key of the core's redeemer key.
 - `CEvtTeeEvidenceRequested` follows `x.tee.request` with its challenge; the bot's code also answers
   a new contact (`CEvtContactConnected`) with an empty challenge. A ratchet re-sync is answered only through
   the app's `x.tee.request` (§2.8).
@@ -1771,13 +1799,15 @@ New commands beside the badge tooling of `Simplex.Chat.Badges.CLI` (CLI.hs:28-63
 ```
 simplex-chat credits keygen --from YYYY-Qn --quarters N
 simplex-chat service keygen
-simplex-chat service certify --authority-idx I --secret S --link L --service-key K --days D [--tee-evidence]
+simplex-chat service certify --authority-idx I --secret S --link L --service-key K (--days D | --tee-evidence)
 ```
 
 - `credits keygen` prints the private keys for the mint's key file and the public keys for `Simplex.Chat.Credits.Keys`.
-- `service keygen` prints an Ed25519 key pair, for an authority or a redeemer.
+- `service keygen` prints an Ed25519 key pair, for an authority or for the redeemer of a service without TEE evidence;
+  a TEE service's key is generated inside its TEE (§1.3).
 - `service certify` prints the `ServiceCertificate` of a short link, which it holds as `link`,
-  signed over the payload of §1.3, with `validUntil` D days from now; it refuses D above 90 (Q41).
+  signed over the payload of §1.3: with `--days D`, `teeEvidence` false and `validUntil` D days from now,
+  refusing D above 90 (R27); with `--tee-evidence`, `teeEvidence` true and no `validUntil` (D45).
 - apps/simplex-chat/Main.hs:13 dispatches `credits` and `service` beside `badge`.
 - Step 7: `simplex-chat tee keygen` prints an Ed25519 release key pair, for `teeReleaseKeys`;
   `simplex-chat tee sign-release --key-idx I --secret S --release R --measurement M ... --min-tcb P=T ...
@@ -1970,7 +2000,7 @@ CREATE INDEX @idx_credit_purchases_code ON @credit_purchases(credit_code_id);
   without a purchase; `credits` counts its spends, `refund_to` is the JSON of `RefundDestination`,
   `status` is `open`, `recorded` or `refunded`, `refunded_ref` is the provider's reference that support records,
   and `opened_at` is the time of the opening. The return's deadline is the end of the 14th UTC day
-  after the day of its code's `paid_at`, and new spends are accepted until a day after it (§2.7, D40).
+  after the day of its code's `paid_at`, and new spends are accepted until a day after it (§2.7, D40, D44).
 - A credit invoice has the invoice kind `credits` (D41): `InvoiceKind` gains `IKCredits` and `InvoiceProduct`
   `IPCredits {credits}` (Store/Invoices.hs:117-137), whose product row is `@credit_code_invoices`
   (`readInvoiceProduct`, Invoices.hs:488-499); `paymentConfigs` gives it the badges' `[btcpay]` and `[stripe]`
@@ -2193,7 +2223,9 @@ CREATE TABLE chat_tee(
   measurement BLOB,
   reported_tcb BLOB,
   providers TEXT,
+  service_key BLOB,
   valid_until TEXT,
+  verified_at TEXT,
   checked_at TEXT,
   failure TEXT,
   requested_at TEXT,
@@ -2207,8 +2239,9 @@ CREATE TABLE chat_tee(
 - One row per contact, or per service member of a business chat (§2.8), with exactly one of `contact_id`
   and `group_member_id` set: the last verified evidence's details, the `codeAD` it was bound to,
   the last failure, and the time and the challenge of the outstanding request, `requested_at` for a request
-  that makes the header checking and `refreshed_at` for a request before `valid_until` (§2.8);
-  the evidence itself is not stored.
+  that makes the header checking and `refreshed_at` for a request before the header's day or the statement ends
+  (§2.8); `verified_at` is the time the last verified evidence was verified, and `service_key` the key it names
+  (D45); the evidence itself is not stored.
   A request to a contact without evidence writes the row with the current `codeAD` and the request alone,
   and `release_id` stays null until evidence verifies (§2.8).
 - `providers` is the JSON of `[ProviderRelease]`, `failure` of `TeeFailure`.
@@ -2233,7 +2266,7 @@ CREATE TABLE chat_tee(
   which tests shift across quarter boundaries; the mint reads the same clock (Service.hs:247-248).
 - `Simplex.Chat` (Chat.hs:63-74): their defaults in `defaultChatConfig`.
 - `Simplex.Chat.Types` (Types.hs:734, 823): `serviceCerts` in `Profile` and `LocalProfile`; `ServiceCertificate`
-  with `link`, `serviceKey` and `validUntil`, and `ServiceProof`.
+  with `link`, `serviceKey` and `validUntil`, absent for a certificate with `teeEvidence` (D45), and `ServiceProof`.
 - `Simplex.Chat.Library.Internal`: `redactedMemberProfile` (Internal.hs:1368-1375) keeps `serviceCerts` (§1.3).
 - `Simplex.Chat.View`: the CLI output of the new responses and events, which chat scenario tests read.
 - `Simplex.Chat.Protocol` (Protocol.hs:99, 484, 708, 813): version 24, `MCPayRequest`, `XPay`, `XPayResult`,
@@ -2340,6 +2373,8 @@ Step 7:
   and `open_returns_until`, a time, unset unless SimpleX Chat Ltd stops accepting credits;
   while it is set, new spends of redemptions are answered `RRKeyExpired` (§2.7), and in step 6,
   once it passed, new spends of exchanges (§2.4).
+  `redeemer_keys` lists the public keys of the services, a TEE service's key generated inside its TEE included (D45):
+  the key is added when the service is certified, and removed when the service no longer redeems.
 - `StoreService.Store.Invoices`, `StoreService.Web.Http`, `StoreService.Poller`: the invoice kind `credits`
   on the badges' payment accounts (§5.1, D41).
   Startup refuses a key file without the previous, the current and the next quarter, or with a key whose public part
@@ -2445,8 +2480,10 @@ R6    a payment request from a contact without a valid certificate creates no pa
       a certificate whose link is written with and without the server's key hash, and shortened to a preset
       server's first host, matches the connected link; a certificate of another address does not;
       a certificate's signature fails when its link, teeEvidence, serviceKey or validUntil is changed;
-      a certificate past its validUntil does not verify (shifted clock), and its service is not paid
-      until a new certificate arrives with its profile; service certify refuses more than 90 days;
+      a certificate without teeEvidence past its validUntil does not verify (shifted clock), and its service
+      is not paid until a new certificate arrives with its profile; service certify refuses more than 90 days;
+      a certificate with teeEvidence and no validUntil verifies at any time, one with teeEvidence and a validUntil
+      fails, and one without either fails (D45); service certify --tee-evidence writes no validUntil;
       a contact prepared with the service's short link and another full link is not paid;
       a contact made by /c with the service's short link is paid, its links read from its connection;
       a contact whose certificate fails over its short link is not paid and its links are not fetched;
@@ -2594,7 +2631,9 @@ R20   AMD's ASK of Milan, Genoa and Turin verifies by the compiled ARK of its pr
       a product absent from minTcb, an expired statement,
       an unknown or wrong release key, versions 1 and 6, another signature algorithm, a changed byte under
       the signature; a hwid with and without an inner OCTET STRING tag; teeReportData of fixed inputs
-      gives a fixed hash (vector)
+      gives a fixed hash (vector); evidence whose service key is not that of a verified certificate
+      with teeEvidence fails with TFServiceKey, and evidence whose report data binds another service key
+      than the evidence names fails with TFReportData (D45)
 R21   chat scenario: the bot sends evidence when the contact connects, and the header is verified;
       for a certificate with teeEvidence, the app's request and the bot's evidence of the connection cross,
       the crossing evidence changes nothing, and the answer to the request verifies the header;
@@ -2611,7 +2650,9 @@ R21   chat scenario: the bot sends evidence when the contact connects, and the h
       Check again from verified and from not verified sends a new challenge, and evidence for the earlier challenge
       changes nothing while the new request is outstanding; a request that the bot lost (the bot's code stopped)
       is sent again an hour later with the same challenge and answered; a verified header sends a refresh request
-      in the day before valid_until and stays verified while it is outstanding, and its answer extends valid_until;
+      within the 4 hours before the earlier of verified_at + 24 hours and valid_until, stays verified while it is
+      outstanding, and its answer renews verified_at; without an answer, the header reads as checking 24 hours
+      after verified_at (shifted clock), sends x.tee.request, and the service is not paid meanwhile (D45);
       a new security code after a stored failure reads as checking and sends a request; evidence for that request
       that fails another check than its report data writes that code with the failure, reads not verified,
       and sends no further request until Check again or another code; evidence answering an earlier challenge
@@ -2628,6 +2669,7 @@ R22   while the header is checking, an automatic payment waits and is sent once 
       answers SPTeeNotVerified, Pay is disabled, APIPayRequest answers a command error, and a payment request
       is not paid automatically;
       a service without teeEvidence whose verified evidence becomes not verified is not paid;
+      a TEE service whose last verified evidence is 24 hours old or more answers SPTeeNotVerified (D45);
       a contact in the state none is paid automatically within its limit; in a business chat, the same
       by the header of the service's member (D35); a service with a certificate of an earlier address
       without teeEvidence and a current one with it is gated; in step 3, before step 7, a service any of whose
@@ -2655,7 +2697,7 @@ R23   verifyTeeEvidence and teeReportData are pure functions; Simplex.Chat.Tee i
    in step 3, the app read.
 3. core: wallet, credits worker, payment protocol, the bot core's redemptions, returns,
    `service keygen` and `service certify` (§4.5), service certificates with `link`, `teeEvidence`, `serviceKey`
-   and `validUntil`, the monthly limit per service, payments in business chats with `x.svc.proof`,
+   and, without `teeEvidence`, `validUntil` (R27, D45), the monthly limit per service, payments in business chats with `x.svc.proof`,
    `x.svc.proof.req` and `x.pay.settled` (D33), a service whose certificate states `teeEvidence` not paid
    without step 7 (D43), and API, with fixtures for app tests;
    packages: the redeemer key and `serviceCerts` of the Node.js and Python libraries (§6).
@@ -2666,7 +2708,8 @@ R23   verifyTeeEvidence and teeReportData are pure functions; Simplex.Chat.Tee i
    of quarters c − 4 to c + 1; core: the gift events (version 25), items, states, the exchange, migration and API;
    ios, android, desktop: Send credits and the gift items; with the tests R13 to R15.
 
-7. TEE header: core: §1.6, the events at the next chat version (§4.1), the migration, the API, `tee` of the tooling,
+7. TEE header: core: §1.6, the service key in the report data and the evidence of the last 24 hours (D45),
+   the events at the next chat version (§4.1), the migration, the API, `tee` of the tooling,
    with the tests R20 to R23; ios, android, desktop: the header and the detail sheet, with previews and fixtures.
 
 Each pull request builds and is tested on its own; 2 depends on 1, 3 on 1 and 2, 4 on 3, 5 on 2, and 6 on 2 to 4.
