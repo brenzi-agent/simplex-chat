@@ -118,14 +118,14 @@ gift in a chat, TEE detail sheet with its explanation](images/1-01-screens.png)
 | R2 | A credit sold in calendar quarter q is accepted until the end of quarter q + 4. For a code from the web page, q is the quarter in which its payment settled, and the code is redeemed by the end of quarter q + 1 (D38); for a store purchase, q is the quarter in which the app hands its receipt to the mint (D39). | U1, U5 |
 | R3 | The app spends its oldest credits first. | U4, U5 |
 | R4 | The mint signs credits blindly: a redeemed credit cannot be linked to its sale. The app accepts the key quarter of a purchase only around the time of the purchase: for a store purchase, the quarters of the day before, the day and the day after; for a code, the current or the previous quarter, that of its payment. | U1, U6 |
-| R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, or in an exchange, of a credit seen without being spent (Q39) or of a gift (Q3). | U6, U7 |
+| R5 | The mint accepts each credit once: as payment from a service of SimpleX Chat Ltd, in a return, or in the exchange of a gift (Q3). | U6, U7 |
 | R6 | The app pays only services whose address is signed by a SimpleX key that the app holds, in a certificate that names the address: in a contact made through that address (D17), or in a business chat, to the service's member whose proof, signed by the certificate's service key, binds this device's connection with it (D33); a device without that proof asks the service for it. | U2, U10 |
 | R7 | Every payment is approved by the user, or falls within that service's monthly limit, which counts the device's paid and pending payments of every kind to that service (D31). | U3 |
 | R8 | Requests to the mint are one-off service requests through SMP servers. | U1, U2 |
 | R9 | Credits are stored in the chat database; its export and migration preserve them. | U4 |
 | R10 | The app reminds the user 30 and 7 days before the oldest credits expire. | U5 |
 | R11 | The history of purchases, payments and gifts (Q3) is kept on the device only. | U4, U7 |
-| R12 | The mint reports sales, redemptions, returns and exchanges (Q39, Q3) as totals per signing key. | U6 |
+| R12 | The mint reports sales, redemptions, returns and the exchanges of gifts (Q3) as totals per signing key. | U6 |
 | R13 (Q3) | On Accept, the recipient's app exchanges a gift's credits at the mint for new credits signed with the key of their quarter. | U7 |
 | R14 (Q3) | A gift holds $1 up to the giver's balance, of the giver's newest credits, and is sent only in a direct chat; a gift larger than one message is shown as one item. | U7 |
 | R15 (Q3) | A declined gift, or one withdrawn by the giver before Accept, is exchanged by the giver's app back into the giver's balance. | U7 |
@@ -135,10 +135,11 @@ gift in a chat, TEE detail sheet with its explanation](images/1-01-screens.png)
 | R19 | The web page shows the expiry date before payment, takes payment after the buyer ticks "Deliver my credits at once", and gives a receipt with the date to redeem the code by; Buy credits in the apps shows the expiry date. | U1, U5 |
 | R20 | The header shows "TEE verified" only for evidence whose report is signed by a VCEK that the ASK and the ARK of its AMD product certify, whose measurement a release statement signed by a SimpleX release key names, whose guest policy excludes debugging, and whose report data binds the security code of this connection, the release and the provider releases that the bot accepted (D24). | U9 |
 | R21 | A new security code of the connection, the end of a release statement's validity, or "Check again" returns the header to "Checking…" until the bot sends new evidence; the evidence that "Check again" asks for is bound to a new random challenge. A service whose certificate states that it sends evidence shows "Checking…" once connected, then "TEE not verified", until it sends some (D34). | U9 |
-| R22 | A service whose certificate states that it sends TEE evidence, or that has sent verified evidence, is paid only while its header is verified: Pay is enabled only then, and automatic payments wait while the header is checking, for up to a day (D35). An app without the TEE check pays no service whose certificate states that it sends evidence (Q40). | U3, U9 |
+| R22 | A service any of whose certificates states that it sends TEE evidence, or that has sent verified evidence, is paid only while its header is verified: Pay is enabled only then, and automatic payments wait while the header is checking, for up to a day (D35). An app without the TEE check pays no service any of whose certificates states that it sends evidence (D43). | U3, U9 |
 | R23 | The app sends nothing to AMD or to the AI providers: the bot sends its evidence in the chat, and verifies its providers inside its TEE (D24, D25, D26). | U9 |
-| R24 | The app opens a return with the mint before it sends any credit. A credit that a service did not redeem, or that was in a return batch the mint refused, is kept in the balance (D29) and is exchanged at the mint for a new blind-signed credit of its quarter before it is spent again (Q39). | U2, U8 |
-| R26 | In a business chat, one payment settles a request: the service tells the chat that the request is paid, and a credit that another member's device sent for it is kept in that device's balance and exchanged before it is spent again (D33, D29, Q39). | U10 |
+| R24 | The app opens a return with the mint before it sends any credit. A credit that a service did not redeem, or that was in a return batch the mint refused, is kept in the balance and pays any service as it is (D29). | U2, U8 |
+| R26 | In a business chat, one payment settles a request: the service tells the chat that the request is paid, and a credit that another member's device sent for it is kept in that device's balance and pays any service as it is (D33, D29). | U10 |
+| R27 | A service's certificate is valid for at most 90 days; the service renews it, and a service whose certificates have all expired is not paid until a new one arrives with its profile (Q41). | U2 |
 
 What each party learns:
 
@@ -147,11 +148,11 @@ What each party learns:
 | SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed, their quarter and the time of the purchase; for a return, the number of credits returned and the refund's destination | Which spends a purchase funded, from the credits' signatures (R4) |
 | A SimpleX service, such as the AI chatbot | Its contact's payments as they arrive, with their credits, quarters and times; in a business chat, which member's device paid | The contact's purchases, balance and other payments |
 | SimpleX Chat Ltd, from the daily question whether returns are open | That an app with credits asks | Which app, purchase, return or profile asks: the request is unsigned and sent through SMP servers (R8, R18) |
-| SimpleX Chat Ltd, as redeemer | A credit, its quarter, the service it paid and the time of its redemption or exchange | Which payment it came from, from its signature (R4); who gave or received it; the app's network address |
+| SimpleX Chat Ltd, as redeemer | A credit, its quarter, the service it paid and the time of its redemption or exchange; for a credit seen earlier without being spent, by a service that did not redeem it or in a refused return batch, the chat or the return where it was seen (D29) | Which payment it came from, from its signature (R4); who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
 | The recipient of a gift (Q3) | The amount and the quarter of the gifted credits | The giver's balance and purchases |
 | The giver of a gift (Q3) | Whether the gift was accepted or declined | The recipient's balance and how the credits are spent |
-| Other members of a business chat | That a request of the service was paid | Which member paid, and any member's balance |
+| Other members of a business chat | That a request of the service was paid; with one other member on the customer's side, which member paid, by elimination | Which member paid, among three or more members on the customer's side; any member's balance |
 | Other contacts and groups | Nothing about credits | Whether the user holds any |
 | AMD | Nothing about users: the app sends it no request (R23) | Which apps verify which bot |
 
@@ -161,11 +162,11 @@ What each party cannot do, and what it can still do (D37):
 
 | Party | Cannot | Can still |
 |---|---|---|
-| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase by its signature (R4); place a purchase in a key quarter other than those of its time (R4); see a credit before it is spent (R4); link a chat where a credit was seen and not spent, or a refused return, to the chat where its value is spent, as the app exchanges such a credit first (R24, Q39); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) | Narrow a spent credit to the purchases of its key quarter; match a purchase and a spend by their times while purchases are few, as a new user often pays soon after buying (D28); see when a seen credit is exchanged; refuse credits or a return, though not the credits of a chosen user |
-| The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7); find where a credit it did not redeem is spent, as the app exchanges such a credit first (R24, Q39) | See each payment of its contacts with its time; take a payment and not serve the request |
+| SimpleX Chat Ltd, as seller and mint | Link a spent credit to its purchase by its signature (R4); place a purchase in a key quarter other than those of its time (R4); see a credit before it is spent (R4); see who gives credits to whom (R13, Q3); make the app pay without the user's approval (R7) | Narrow a spent credit to the purchases of its key quarter; match a purchase and a spend by their times while purchases are few, as a new user often pays soon after buying (D28); link the chat where a credit was seen without being spent, by a service that did not redeem it, to the chat or the return where it is spent next, and the credits of a refused return batch to the buyer, as such a credit is spent as it is (D29); link the chats where the credits of a return were seen without being spent to the return's refund address (R18); refuse credits or a return, though not the credits of a chosen user |
+| The AI chatbot | Charge more than $1 a request without the user's approval or beyond the monthly limit (R7) | See each payment of its contacts with its time; with SimpleX Chat Ltd's mint and other services, find where a credit that it did not redeem is spent next (D29); take a payment and not serve the request |
 | A contact presenting another service's profile | Receive a payment: the app pays only a contact whose certificate names the short link the user connected through (D13, D17) | — |
 | A member of a business chat presenting the service's profile, or relaying its messages | Receive a payment: the app pays only the member whose proof, signed by the certificate's service key, binds this device's own connection with it, for a request received on that connection (D33) | — |
-| A holder of a stolen SimpleX authority key or service key | — | Certify or present an impostor service and receive payments, until an app release replaces the authority key, or a new certificate the service key |
+| A holder of a stolen SimpleX authority key or service key | Use a stolen service key after its certificates expire, at most 90 days after they were issued (R27, Q41) | Certify or present an impostor service and receive payments: with an authority key, until an app release replaces it; with a service key, until its certificates expire |
 | A contact, as giver or recipient (Q3) | Follow the recipient's spending after the exchange (R13); request a payment (D13) | As giver, spend the gifted credits before the recipient accepts them; as recipient, learn the quarters in which the giver bought them |
 | A buyer | Spend a credit twice (R5); return a spent credit (R17); fund two purchases with one store transaction or code; extend a credit's expiry by an exchange (R13, Q3) | — |
 | SMP servers and network observers | Read or attribute payments, gifts and requests to the mint (R8) | See the times and sizes of encrypted messages, as for any SimpleX message |
@@ -320,7 +321,7 @@ stateDiagram-v2
   Checking --> NotVerified: new evidence fails, or none within a day
 ```
 
-A credit's states; Gifted, Given, Offered and Declined belong to gifts (Q3):
+A credit's states; Gifted, Given, Offered, Declined and Exchanged belong to gifts (Q3):
 
 ```mermaid
 stateDiagram-v2
@@ -331,13 +332,10 @@ stateDiagram-v2
   Held --> Returning: return opened, within 14 days of a web purchase
   Returning --> Returned: accepted by the mint
   Returning --> Refused: spent before, Contact support
-  Returning --> Held: return not opened, or not sent by the end of the 14 days
-  Returning --> Seen: its batch refused by the mint (D29)
+  Returning --> Held: return not opened, not sent by the end of the 14 days, or its batch refused (D29)
   Sent --> Redeemed: accepted by the mint
   Sent --> Refused: spent before or expired
-  Sent --> Held: not sent
-  Sent --> Seen: not accepted by the service (D29)
-  Seen --> Exchanged: exchanged at the mint, a new credit held (Q39)
+  Sent --> Held: not sent, or not accepted by the service (D29)
   Sent --> Unconfirmed: no result by the end of quarter q + 4
   Held --> Expired: end of quarter q + 4
   Held --> Gifted: gift sent
@@ -395,6 +393,7 @@ data ServiceCertificate = ServiceCertificate
   , link :: ShortLinkContact
   , teeEvidence :: Bool
   , serviceKey :: PublicKeyEd25519
+  , validUntil :: UTCTime
   , signature :: Signature
   }
 
