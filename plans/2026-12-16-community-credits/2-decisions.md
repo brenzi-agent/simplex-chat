@@ -70,6 +70,8 @@
   18 Dec 2026, conversation.
 - **D41 (Q37).** Credit invoices are paid to the badges' payment accounts, as a new invoice kind.
   18 Dec 2026, conversation.
+- **D44 (Q42).** For one day after the end of the 14 days, the mint accepts the credits of a return batch
+  that the app first sent before that end. 18 Dec 2026, conversation.
 
 ## Gifts
 
@@ -99,6 +101,9 @@ Gifts are built once Q3 is answered.
   release statement measures; a report signed by a VLEK is refused. 18 Dec 2026, conversation.
 - **D43 (Q40).** An app without the TEE check does not pay a service whose certificate states that it sends
   TEE evidence. 18 Dec 2026, conversation.
+- **D45 (Q41).** A service that sends TEE evidence is paid only while its TEE evidence of the last 24 hours
+  verifies and binds the service's key to the attested release; SimpleX Chat Ltd signs no certificate daily.
+  18 Dec 2026, conversation.
 
 ## The plan's text
 
