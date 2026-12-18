@@ -87,6 +87,14 @@ defaultChatConfig =
               resolver = either error id $ strDecode "0x9BDa37F19b59Cbc58BA75932B3c598947fD88B0A",
               namePolicy = either error id $ strDecode "0x5147b65F547b766DBaf520127e8f59834475021E",
               registrar = either error id $ strDecode "0x4c0589dbC22862Babb25EB72D11bBA49d84AAbE8"
+            },
+          NamesDeployment
+            { chainId = 31337,
+              tld = TLDSimplex,
+              sponsor = either error id $ strDecode "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+              resolver = either error id $ strDecode "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318",
+              namePolicy = either error id $ strDecode "0x68B1D87F95878fE05B998F19b66F4baba5De1aed",
+              registrar = either error id $ strDecode "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"
             }
         ],
       nameOrderReadInterval = 10,
