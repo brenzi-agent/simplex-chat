@@ -792,8 +792,8 @@ stateDiagram-v2
   [*] --> pending: Pay
   [*] --> settled: x.pay.settled, in a business chat
   awaiting --> pending: Pay now, the row claimed with the credits
-  awaiting --> pending: worker: links or proof checked, within the limit, header verified or absent, item under 24 hours old
-  awaiting --> [*]: deleted: not verified, limit reached, header not verified, item deleted or 24 hours old, settled
+  awaiting --> pending: the worker, links or proof checked, within the limit, header verified or absent, item under 24 hours old
+  awaiting --> [*]: deleted, not verified, limit reached, header not verified, item deleted or 24 hours old, settled
   pending --> paid: x.pay.result, amount credits RRRedeemed
   pending --> refused: x.pay.result, fewer redeemed and a credit refused
   pending --> [*]: x.pay.result, fewer redeemed and none refused, credits held, the item payable
