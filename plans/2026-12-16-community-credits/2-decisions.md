@@ -49,6 +49,19 @@
 - **D23 (Q18).** A payment without a result shows "Pending": its credit leaves the balance,
   and a payment without a result by the end of its credit's acceptance is listed as unconfirmed.
   17 Dec 2026, plan page.
+- **D27 (Q28).** A refund of a payment in Bitcoin or Monero is paid in the currency that paid. 17 Dec 2026, plan page.
+- **D28 (Q35).** A service redeems each credit at the mint when it is paid,
+  and the mint keeps the times of credit purchases, returns and spends as it keeps those of badges.
+  18 Dec 2026, conversation.
+- **D29 (Q30).** A credit that a service did not redeem, or that the mint saw in a refused return,
+  returns to the balance and pays any service. 18 Dec 2026, conversation.
+- **D30 (Q33).** The shared history shows the entries of a hidden profile as "Hidden profile", without its name.
+  18 Dec 2026, conversation.
+- **D31 (Q21).** All paid and pending payments to a service count toward its monthly limit. 18 Dec 2026, conversation.
+- **D32 (Q29).** A request whose automatic payment waits shows "Pending" with "Pay now". 18 Dec 2026, conversation.
+- **D33 (Q20).** A service may use a contact address or a business address.
+  In a business chat, any member on the customer's side may pay a request, and one payment settles it.
+  18 Dec 2026, conversation.
 
 ## Gifts
 
@@ -67,3 +80,15 @@ Gifts are built once Q3 is answered.
 - **D25.** The bot accepts the privatemode manifest that Edgeless Systems publishes; SimpleX Chat Ltd does not pin it.
   16 Dec 2026, private AI evaluation page.
 - **D26.** Tinfoil is verified inside the bot's TEE. 16 Dec 2026, private AI evaluation page.
+- **D34 (Q24).** A service's certificate states whether the service sends TEE evidence;
+  such a service shows "Checking…" and then "TEE not verified" until verified evidence arrives.
+  18 Dec 2026, conversation.
+- **D35 (Q22).** A service that sends TEE evidence is paid only while its TEE header shows verified.
+  18 Dec 2026, conversation.
+- **D36 (Q23).** The header shows "✓ TEE verified"; a tap on it opens a sheet that explains what the verification
+  means and names the release. 18 Dec 2026, conversation.
+
+## The plan's text
+
+- **D37 (Q19).** The threat model of part 1 states what each party can still do, beside what it cannot.
+  18 Dec 2026, conversation.
