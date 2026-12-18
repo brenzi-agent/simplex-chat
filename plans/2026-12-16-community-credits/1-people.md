@@ -146,7 +146,7 @@ What each party learns:
 | Party | Learns | Cannot learn |
 |---|---|---|
 | SimpleX Chat Ltd, as seller | The payment record: card holder, store transaction or crypto payment; the number of credits signed, their quarter and the time of the purchase; for a return, the number of credits returned and the refund's destination | Which spends a purchase funded, from the credits' signatures (R4) |
-| A SimpleX service, such as the AI chatbot | Its contact's payments as they arrive, with their credits, quarters and times; in a business chat, which member's device paid | The contact's purchases, balance and other payments |
+| A SimpleX service, such as the AI chatbot | Its contact's payments as they arrive, with their credits, quarters and times; in a business chat, which member's device paid | The contact's purchases and balance; its other payments, beyond the next spend of a credit that the service did not redeem, which the mint's records show (D29) |
 | SimpleX Chat Ltd, from the daily question whether returns are open | That an app with credits asks | Which app, purchase, return or profile asks: the request is unsigned and sent through SMP servers (R8, R18) |
 | SimpleX Chat Ltd, as redeemer | A credit, its quarter, the service it paid and the time of its redemption or exchange; for a credit seen earlier without being spent, by a service that did not redeem it or in a refused return batch, the chat or the return where it was seen (D29) | Which payment it came from, from its signature (R4); who gave or received it; the app's network address |
 | App stores and payment processors | That an account bought SimpleX Community Credits | How the credits were spent |
